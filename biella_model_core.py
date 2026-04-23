@@ -567,9 +567,35 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
         ax.plot(panel_x, screw_y, marker="o", color="#2b6ca3", markersize=2.8)
         ax.plot(panel_x + length, screw_y, marker="o", color="#2b6ca3", markersize=2.8)
 
-    top_beam_mid_y = outer_height - beam_depth * 0.5
-    axial_arrow_y0 = outer_height + 0.06 * outer_height
-    axial_arrow_y1 = outer_height + 0.01 * outer_height
+    def draw_dimension(
+        start: tuple[float, float],
+        end: tuple[float, float],
+        text: str,
+        text_position: tuple[float, float],
+        rotation: float = 0.0,
+    ) -> None:
+        ax.annotate(
+            "",
+            xy=end,
+            xytext=start,
+            arrowprops={"arrowstyle": "<->", "color": "gray", "lw": 1.5},
+            zorder=7,
+        )
+        ax.text(
+            text_position[0],
+            text_position[1],
+            text,
+            fontsize=10,
+            color="dimgray",
+            ha="center",
+            va="center",
+            rotation=rotation,
+            zorder=8,
+        )
+
+    top_beam_top_y = outer_height
+    axial_arrow_y0 = top_beam_top_y + 0.08 * outer_height
+    axial_arrow_y1 = top_beam_top_y + 0.01 * outer_height
     for arrow_x in (column_depth / 2.0, column_depth + length + column_depth / 2.0):
         ax.annotate(
             "",
@@ -578,7 +604,6 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
             arrowprops={"arrowstyle": "-|>", "lw": 2.4, "color": "firebrick"},
             zorder=6,
         )
-        ax.plot([arrow_x, arrow_x], [axial_arrow_y1, top_beam_mid_y], color="firebrick", linewidth=2.0, zorder=5)
         ax.text(
             arrow_x,
             outer_height + 0.10 * outer_height,
@@ -592,8 +617,8 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
         )
 
     distributed_arrows = max(4, min(18, int(length / 250.0)))
-    distributed_arrow_y0 = outer_height + 0.05 * outer_height
-    distributed_arrow_y1 = outer_height + 0.005 * outer_height
+    distributed_arrow_y0 = top_beam_top_y + 0.07 * outer_height
+    distributed_arrow_y1 = top_beam_top_y + 0.005 * outer_height
     for index in range(distributed_arrows):
         arrow_x = panel_x + (index + 0.5) * length / distributed_arrows
         ax.annotate(
@@ -603,7 +628,6 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
             arrowprops={"arrowstyle": "-|>", "lw": 1.8, "color": "darkslategray"},
             zorder=6,
         )
-        ax.plot([arrow_x, arrow_x], [distributed_arrow_y1, top_beam_mid_y], color="darkslategray", linewidth=1.4, zorder=5)
     ax.text(
         panel_x + length / 2.0,
         outer_height + 0.14 * outer_height,
@@ -616,12 +640,52 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
         zorder=7,
     )
 
-    ax.text(panel_x + length / 2.0, -0.12 * outer_height, f"L = {length:.0f} mm", ha="center")
-    ax.text(outer_width + 0.08 * outer_width, panel_y + height / 2.0, f"H = {height:.0f} mm", va="center")
-    ax.text(panel_x + length / 2.0, -0.18 * outer_height, f"n_sb = {derived['n_sb']}  |  s_sb = {case['s_sb']:.1f} mm", ha="center")
-    ax.text(outer_width + 0.08 * outer_width, panel_y + height / 2.0 - 0.12 * outer_height, f"n_sc = {derived['n_sc']}  |  s_sc = {case['s_sc']:.1f} mm", va="center")
+    dimension_y = -0.08 * outer_height
+    draw_dimension(
+        (panel_x, dimension_y),
+        (panel_x + length, dimension_y),
+        f"L = {length:.0f} mm",
+        (panel_x + length / 2.0, -0.13 * outer_height),
+    )
+    draw_dimension(
+        (outer_width + 0.06 * outer_width, panel_y),
+        (outer_width + 0.06 * outer_width, panel_y + height),
+        f"H = {height:.0f} mm",
+        (outer_width + 0.11 * outer_width, panel_y + height / 2.0),
+        rotation=90.0,
+    )
+    draw_dimension(
+        (0.0, -0.02 * outer_height),
+        (column_depth, -0.02 * outer_height),
+        f"Hc = {column_depth:.0f} mm",
+        (column_depth / 2.0, -0.06 * outer_height),
+    )
+    draw_dimension(
+        (outer_width + 0.17 * outer_width, 0.0),
+        (outer_width + 0.17 * outer_width, beam_depth),
+        f"Hb = {beam_depth:.0f} mm",
+        (outer_width + 0.23 * outer_width, beam_depth / 2.0),
+        rotation=90.0,
+    )
 
-    ax.set_xlim(-0.05 * outer_width, outer_width + 0.22 * outer_width)
+    ax.text(
+        panel_x + length / 2.0,
+        -0.19 * outer_height,
+        f"n_sb = {derived['n_sb']}  |  s_sb = {case['s_sb']:.1f} mm",
+        ha="center",
+        fontsize=10,
+        color="black",
+    )
+    ax.text(
+        outer_width + 0.08 * outer_width,
+        panel_y + height / 2.0 - 0.13 * outer_height,
+        f"n_sc = {derived['n_sc']}  |  s_sc = {case['s_sc']:.1f} mm",
+        va="center",
+        fontsize=10,
+        color="black",
+    )
+
+    ax.set_xlim(-0.06 * outer_width, outer_width + 0.26 * outer_width)
     ax.set_ylim(-0.22 * outer_height, outer_height + 0.22 * outer_height)
     ax.axis("off")
     fig.tight_layout()
