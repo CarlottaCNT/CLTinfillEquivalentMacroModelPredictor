@@ -72,20 +72,9 @@ def load_default_models() -> object:
 
 
 def render_parameter_controls() -> None:
-    st.sidebar.header("Biella Models")
-    if st.sidebar.button("Reset all parameters", use_container_width=True):
-        reset_parameters()
-
-    st.sidebar.caption("Default model files:")
-    for name, path in DEFAULT_MODEL_PATHS.items():
-        try:
-            display_path = path.relative_to(path.parents[2])
-        except Exception:
-            display_path = path.name
-        st.sidebar.code(f"{name}: {display_path}")
-    st.sidebar.divider()
+    #st.sidebar.header("Biella Models")
     st.sidebar.header("Parameters")
-    st.sidebar.caption("These are the same 16 input variables used by the new PyCaret workflow.")
+    st.sidebar.caption("These are the same 16 input variables to set to derive the constitutive law of the macromodel.")
 
     for section, parameter_names in PARAMETER_GROUPS.items():
         with st.sidebar.expander(section, expanded=True):
@@ -108,6 +97,8 @@ def render_parameter_controls() -> None:
                     help=help_text,
                 )
 
+    if st.sidebar.button("Reset all parameters", use_container_width=True):
+            reset_parameters()
 
 def format_table(dataframe):
     formatted = dataframe.copy()
