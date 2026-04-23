@@ -53,6 +53,7 @@ except ModuleNotFoundError:
 
 
 st.set_page_config(page_title="Equivalent-model Predictor", layout="wide")
+UI_BUILD_TAG = "ui-arrows-v3"
 
 
 def initialize_session_state() -> None:
@@ -139,6 +140,7 @@ def main() -> None:
         "Streamlit app aligned with the new PyCaret-based workflow: constitutive-law prediction, "
         "single OpenSees run, and project heatmaps."
     )
+    st.caption(f"Build: {UI_BUILD_TAG}")
 
     status_container = st.container()
     if load_error is None:

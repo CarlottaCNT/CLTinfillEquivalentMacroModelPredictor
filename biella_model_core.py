@@ -567,42 +567,53 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
         ax.plot(panel_x, screw_y, marker="o", color="#2b6ca3", markersize=2.8)
         ax.plot(panel_x + length, screw_y, marker="o", color="#2b6ca3", markersize=2.8)
 
-    axial_arrow_y0 = outer_height + 0.08 * outer_height
-    axial_arrow_y1 = outer_height + 0.005 * outer_height
+    top_beam_mid_y = outer_height - beam_depth * 0.5
+    axial_arrow_y0 = outer_height + 0.06 * outer_height
+    axial_arrow_y1 = outer_height + 0.01 * outer_height
     for arrow_x in (column_depth / 2.0, column_depth + length + column_depth / 2.0):
         ax.annotate(
             "",
             xy=(arrow_x, axial_arrow_y1),
             xytext=(arrow_x, axial_arrow_y0),
-            arrowprops={"arrowstyle": "-|>", "lw": 1.8, "color": "firebrick"},
+            arrowprops={"arrowstyle": "-|>", "lw": 2.4, "color": "firebrick"},
+            zorder=6,
         )
+        ax.plot([arrow_x, arrow_x], [axial_arrow_y1, top_beam_mid_y], color="firebrick", linewidth=2.0, zorder=5)
         ax.text(
             arrow_x,
-            outer_height + 0.11 * outer_height,
-            f"N = {derived['N']:.1f} kN",
+            outer_height + 0.10 * outer_height,
+            f"N_col = {derived['N']:.1f} kN",
             ha="center",
             va="bottom",
-            fontsize=9,
+            fontsize=10,
+            fontweight="bold",
             color="firebrick",
+            zorder=7,
         )
 
     distributed_arrows = max(4, min(18, int(length / 250.0)))
+    distributed_arrow_y0 = outer_height + 0.05 * outer_height
+    distributed_arrow_y1 = outer_height + 0.005 * outer_height
     for index in range(distributed_arrows):
         arrow_x = panel_x + (index + 0.5) * length / distributed_arrows
         ax.annotate(
             "",
-            xy=(arrow_x, outer_height),
-            xytext=(arrow_x, outer_height + 0.07 * outer_height),
-            arrowprops={"arrowstyle": "-|>", "lw": 1.3, "color": "darkslategray"},
+            xy=(arrow_x, distributed_arrow_y1),
+            xytext=(arrow_x, distributed_arrow_y0),
+            arrowprops={"arrowstyle": "-|>", "lw": 1.8, "color": "darkslategray"},
+            zorder=6,
         )
+        ax.plot([arrow_x, arrow_x], [distributed_arrow_y1, top_beam_mid_y], color="darkslategray", linewidth=1.4, zorder=5)
     ax.text(
         panel_x + length / 2.0,
-        outer_height + 0.15 * outer_height,
+        outer_height + 0.14 * outer_height,
         f"q = {case['q']:.1f} kN/m",
         ha="center",
         va="bottom",
         fontsize=10,
+        fontweight="bold",
         color="darkslategray",
+        zorder=7,
     )
 
     ax.text(panel_x + length / 2.0, -0.12 * outer_height, f"L = {length:.0f} mm", ha="center")
@@ -611,7 +622,7 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
     ax.text(outer_width + 0.08 * outer_width, panel_y + height / 2.0 - 0.12 * outer_height, f"n_sc = {derived['n_sc']}  |  s_sc = {case['s_sc']:.1f} mm", va="center")
 
     ax.set_xlim(-0.05 * outer_width, outer_width + 0.22 * outer_width)
-    ax.set_ylim(-0.22 * outer_height, outer_height + 0.20 * outer_height)
+    ax.set_ylim(-0.22 * outer_height, outer_height + 0.22 * outer_height)
     ax.axis("off")
     fig.tight_layout()
     return fig
