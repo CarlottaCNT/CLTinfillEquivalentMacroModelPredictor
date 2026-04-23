@@ -6,9 +6,7 @@ import streamlit as st
 
 try:
     from biella_model_core import (
-        DEFAULT_MODEL_PATHS,
         FEATURE_COLUMNS,
-        PARAMETER_GROUPS,
         PARAMETER_SPECS,
         build_constitutive_law_points,
         build_project_grid,
@@ -18,9 +16,8 @@ try:
         create_geometry_figure,
         create_heatmap_figure,
         default_feature_values,
-        format_case_table,
-        format_prediction_table,
         get_label,
+        get_label_html,
         load_ml_models,
         predict_biella_grid,
         predict_biella_parameters,
@@ -29,9 +26,7 @@ try:
     )
 except ModuleNotFoundError:
     from GUI.biella_model_core import (
-        DEFAULT_MODEL_PATHS,
         FEATURE_COLUMNS,
-        PARAMETER_GROUPS,
         PARAMETER_SPECS,
         build_constitutive_law_points,
         build_project_grid,
@@ -41,9 +36,8 @@ except ModuleNotFoundError:
         create_geometry_figure,
         create_heatmap_figure,
         default_feature_values,
-        format_case_table,
-        format_prediction_table,
         get_label,
+        get_label_html,
         load_ml_models,
         predict_biella_grid,
         predict_biella_parameters,
@@ -52,18 +46,100 @@ except ModuleNotFoundError:
     )
 
 
-st.set_page_config(page_title="Equivalent-model Predictor", layout="wide")
-UI_BUILD_TAG = "ui-arrows-v3"
+st.set_page_config(page_title="Equivalent Macro-model Predictor", layout="wide")
+
+
+def inject_styles() -> None:
+    st.markdown(
+        """
+        <style>
+        .block-container {
+            padding-top: 1.4rem;
+            padding-bottom: 2rem;
+        }
+
+        .parameter-label {
+            font-size: 0.96rem;
+            font-weight: 600;
+            color: #1b1b1b;
+            margin: 0.45rem 0 0.15rem 0;
+        }
+
+        .parameter-label .unit {
+            color: #5d6670;
+            font-weight: 500;
+            margin-left: 0.2rem;
+        }
+
+        .macro-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.95rem;
+            margin-top: 0.25rem;
+        }
+
+        .macro-table th {
+            text-align: left;
+            padding: 0.6rem 0.8rem;
+            background: #eff3f6;
+            border-bottom: 1px solid #d7e0e7;
+        }
+
+        .macro-table td {
+            padding: 0.58rem 0.8rem;
+            border-bottom: 1px solid #ebf0f4;
+        }
+
+        .macro-table td:last-child,
+        .macro-table th:last-child {
+            text-align: right;
+            white-space: nowrap;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def widget_keys(name: str) -> tuple[str, str]:
+    return f"{name}__slider", f"{name}__input"
+
+
+def clamp_parameter_value(name: str, value: float) -> float:
+    spec = PARAMETER_SPECS[name]
+    return max(float(spec["min"]), min(float(spec["max"]), float(value)))
 
 
 def initialize_session_state() -> None:
     for name, value in default_feature_values().items():
+        slider_key, input_key = widget_keys(name)
         st.session_state.setdefault(name, value)
+        st.session_state.setdefault(slider_key, value)
+        st.session_state.setdefault(input_key, value)
 
 
 def reset_parameters() -> None:
     for name, value in default_feature_values().items():
+        slider_key, input_key = widget_keys(name)
         st.session_state[name] = value
+        st.session_state[slider_key] = value
+        st.session_state[input_key] = value
+
+
+def sync_from_slider(name: str) -> None:
+    slider_key, input_key = widget_keys(name)
+    value = clamp_parameter_value(name, st.session_state[slider_key])
+    st.session_state[name] = value
+    st.session_state[slider_key] = value
+    st.session_state[input_key] = value
+
+
+def sync_from_input(name: str) -> None:
+    slider_key, input_key = widget_keys(name)
+    value = clamp_parameter_value(name, st.session_state[input_key])
+    st.session_state[name] = value
+    st.session_state[slider_key] = value
+    st.session_state[input_key] = value
 
 
 @st.cache_resource(show_spinner=False)
@@ -71,43 +147,95 @@ def load_default_models() -> object:
     return load_ml_models()
 
 
+def format_parameter_value(name: str, value: float) -> str:
+    spec = PARAMETER_SPECS.get(name)
+    if spec is not None:
+        return spec["format"] % float(value)
+    return f"{float(value):.4f}"
+
+
+def render_html_table(dataframe: pd.DataFrame) -> None:
+    st.markdown(
+        dataframe.to_html(index=False, escape=False, classes="macro-table"),
+        unsafe_allow_html=True,
+    )
+
+
+def build_input_table(values: dict[str, float]) -> pd.DataFrame:
+    rows = []
+    for name in FEATURE_COLUMNS:
+        rows.append(
+            {
+                "Parameter": get_label_html(name, include_unit=True),
+                "Value": format_parameter_value(name, values[name]),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_macro_model_table(prediction_row: dict[str, float]) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {"Parameter": get_label_html("alpha"), "Value": f"{float(prediction_row['alpha']):.4f}"},
+            {"Parameter": get_label_html("E_0"), "Value": f"{float(prediction_row['E_0']):.4f}"},
+            {
+                "Parameter": get_label_html("sigma_eps0"),
+                "Value": f"{float(prediction_row['sigma_eps0']):.4f}",
+            },
+        ]
+    )
+
+
 def render_parameter_controls() -> None:
-    #st.sidebar.header("Biella Models")
-    st.sidebar.header("Parameters")
-    st.sidebar.caption("These are the same 16 input variables to set to derive the constitutive law of the macromodel.")
+    if st.sidebar.button("Reset parameters", use_container_width=True):
+        reset_parameters()
 
-    for section, parameter_names in PARAMETER_GROUPS.items():
-        with st.sidebar.expander(section, expanded=True):
-            for name in parameter_names:
-                spec = PARAMETER_SPECS[name]
-                help_text = (
-                    f"{spec['description']}\n"
-                    f"Range: {spec['min']} to {spec['max']}\n"
-                    f"Default: {spec['default']}"
-                )
+    for name in FEATURE_COLUMNS:
+        spec = PARAMETER_SPECS[name]
+        slider_key, input_key = widget_keys(name)
+        st.session_state[slider_key] = st.session_state[name]
+        st.session_state[input_key] = st.session_state[name]
 
-                st.slider(
-                    spec["label"],
-                    min_value=float(spec["min"]),
-                    max_value=float(spec["max"]),
-                    value=float(st.session_state[name]),
-                    step=float(spec["step"]),
-                    format=spec["format"],
-                    key=name,
-                    help=help_text,
-                )
-
-    if st.sidebar.button("Reset all parameters", use_container_width=True):
-            reset_parameters()
-
-def format_table(dataframe):
-    formatted = dataframe.copy()
-    if "Value" in formatted.columns:
-        formatted["Value"] = formatted["Value"].map(lambda value: round(float(value), 4))
-    return formatted
+        st.sidebar.markdown(
+            f"<div class='parameter-label'>{get_label_html(name, include_unit=True)}</div>",
+            unsafe_allow_html=True,
+        )
+        slider_col, input_col = st.sidebar.columns((4.2, 1.8))
+        help_text = (
+            f"{spec['description']}\n"
+            f"Range: {spec['min']} to {spec['max']}\n"
+            f"Default: {spec['default']}"
+        )
+        with slider_col:
+            st.slider(
+                name,
+                min_value=float(spec["min"]),
+                max_value=float(spec["max"]),
+                step=float(spec["step"]),
+                key=slider_key,
+                format=spec["format"],
+                label_visibility="collapsed",
+                on_change=sync_from_slider,
+                args=(name,),
+                help=help_text,
+            )
+        with input_col:
+            st.number_input(
+                f"{name} input",
+                min_value=float(spec["min"]),
+                max_value=float(spec["max"]),
+                step=float(spec["step"]),
+                key=input_key,
+                format=spec["format"],
+                label_visibility="collapsed",
+                on_change=sync_from_input,
+                args=(name,),
+                help=help_text,
+            )
 
 
 def main() -> None:
+    inject_styles()
     initialize_session_state()
     render_parameter_controls()
 
@@ -121,93 +249,75 @@ def main() -> None:
         load_default_models()
         prediction_result = predict_biella_parameters(values)
         constitutive_curve = build_constitutive_law_points(prediction_result["prediction_row"])
-        model_status = "Biella regression models loaded correctly."
     except Exception as exc:
         load_error = str(exc)
-        model_status = load_error
 
-    st.title("Biella Constitutive Law Predictor")
-    st.caption(
-        "Streamlit app aligned with the new PyCaret-based workflow: constitutive-law prediction, "
-        "single OpenSees run, and project heatmaps."
-    )
-    st.caption(f"Build: {UI_BUILD_TAG}")
+    st.title("Equivalent Macro-model Predictor")
 
-    status_container = st.container()
-    if load_error is None:
-        status_container.success(model_status)
-    else:
-        status_container.error(model_status)
-        status_container.info(
-            "To enable the ML predictions, make sure the app environment includes the model "
-            "dependencies used by the PyCaret export."
-        )
-
-    metric_columns = st.columns(4)
-    metric_columns[0].metric("n_sb", f"{derived['n_sb']}")
-    metric_columns[1].metric("n_sc", f"{derived['n_sc']}")
-    metric_columns[2].metric("N_tot", f"{derived['N_tot']}")
-    metric_columns[3].metric("N [kN]", f"{derived['N']:.2f}")
-
-    tab_prediction, tab_single_model, tab_heatmaps = st.tabs(
-        ["Legame Costitutivo", "Singolo Modello", "Heatmap di Progetto"]
+    tab_macro_model, tab_single_model, tab_heatmaps = st.tabs(
+        ["Macro-model", "Single model", "Design heatmaps"]
     )
 
-    with tab_prediction:
-        top_left, top_right = st.columns((1.05, 1.0))
+    with tab_macro_model:
+        left_col, right_col = st.columns((1.08, 1.0), gap="large")
 
-        with top_left:
-            st.subheader("Geometria del Caso")
+        with left_col:
+            st.subheader("Panel geometry")
             geometry_figure = create_geometry_figure(values)
             st.pyplot(geometry_figure, use_container_width=True)
             plt.close(geometry_figure)
 
-            st.subheader("Input Correnti")
-            st.dataframe(format_table(format_case_table(values)), hide_index=True, use_container_width=True)
+            st.subheader("Input parameters")
+            render_html_table(build_input_table(values))
 
-        with top_right:
-            st.subheader("Parametri Predetti")
+        with right_col:
+            st.subheader("Constitutive law")
             if prediction_result is None or constitutive_curve is None:
-                st.warning("La previsione del legame costitutivo non e` disponibile.")
+                st.error(load_error or "The macro-model prediction is not available.")
             else:
-                st.dataframe(
-                    format_table(format_prediction_table(prediction_result["prediction_row"])),
-                    hide_index=True,
-                    use_container_width=True,
-                )
-
                 law_figure = create_constitutive_law_figure(constitutive_curve)
                 st.pyplot(law_figure, use_container_width=True)
                 plt.close(law_figure)
 
-                download_columns = st.columns(2)
-                download_columns[0].download_button(
-                    "Scarica parametri predetti",
-                    data=pd.DataFrame([prediction_result["prediction_row"]]).to_csv(index=False).encode("utf-8"),
-                    file_name="biella_prediction.csv",
+                st.subheader("Predicted macro-model parameters")
+                render_html_table(build_macro_model_table(prediction_result["prediction_row"]))
+
+                download_left, download_right = st.columns(2)
+                download_left.download_button(
+                    "Download predicted parameters",
+                    data=pd.DataFrame(
+                        [
+                            {
+                                "alpha": prediction_result["prediction_row"]["alpha"],
+                                "E_0": prediction_result["prediction_row"]["E_0"],
+                                "sigma_eps0": prediction_result["prediction_row"]["sigma_eps0"],
+                            }
+                        ]
+                    ).to_csv(index=False).encode("utf-8"),
+                    file_name="macro_model_parameters.csv",
                     mime="text/csv",
                     use_container_width=True,
                 )
-                download_columns[1].download_button(
-                    "Scarica punti del legame",
+                download_right.download_button(
+                    "Download constitutive-law points",
                     data=constitutive_curve.to_csv(index=False).encode("utf-8"),
-                    file_name="biella_constitutive_curve.csv",
+                    file_name="macro_model_constitutive_law.csv",
                     mime="text/csv",
                     use_container_width=True,
                 )
 
     with tab_single_model:
-        st.subheader("Esecuzione del Singolo Caso OpenSees")
+        st.subheader("Single model execution")
         st.caption(
-            "Questa sezione usa `biella_evaluator_opensees.py` per creare la biella equivalente, "
-            "lanciare il pushover e restituire la curva forza-spostamento."
+            "This section assembles the equivalent macro-model, runs the OpenSees pushover analysis, "
+            "and returns the force-displacement response."
         )
 
         if prediction_result is None:
-            st.warning("Prima serve una previsione valida dei parametri alpha, E_0 e sigma_eps0.")
+            st.warning("A valid macro-model prediction is required before running the single model.")
         else:
-            if st.button("Esegui il modello singolo", use_container_width=True):
-                with st.spinner("Esecuzione OpenSees in corso..."):
+            if st.button("Run single model", use_container_width=True):
+                with st.spinner("Running OpenSees analysis..."):
                     try:
                         single_model_result = run_single_pushover(values, prediction_result["prediction_row"])
                     except Exception as exc:
@@ -220,52 +330,76 @@ def main() -> None:
                         lower_left, lower_right = st.columns((1.0, 1.0))
                         with lower_left:
                             st.dataframe(
-                                format_table(single_model_result["summary_df"]),
+                                single_model_result["summary_df"],
                                 hide_index=True,
                                 use_container_width=True,
                             )
                         with lower_right:
                             st.dataframe(
-                                format_table(single_model_result["curve_df"].head(20)),
+                                single_model_result["curve_df"].head(20),
                                 hide_index=True,
                                 use_container_width=True,
                             )
 
                         st.download_button(
-                            "Scarica curva pushover",
+                            "Download pushover curve",
                             data=single_model_result["curve_df"].to_csv(index=False).encode("utf-8"),
-                            file_name="single_case_pushover.csv",
+                            file_name="single_model_pushover.csv",
                             mime="text/csv",
                             use_container_width=True,
                         )
 
     with tab_heatmaps:
-        st.subheader("Heatmap di Progetto")
+        st.subheader("Design heatmaps")
         st.caption(
-            "La griglia mantiene fissi geometria, materiali e carichi del caso corrente, "
-            "e varia solo il numero di viti in trave e colonna."
+            "The grid keeps geometry, materials, and loads fixed and varies only the number of screws "
+            "in the beam and the column."
         )
 
         controls_left, controls_right = st.columns(2)
         with controls_left:
-            n_sb_min = st.number_input("n_sb min", min_value=5, max_value=120, value=max(5, derived["n_sb"] - 5), step=1)
-            n_sb_max = st.number_input("n_sb max", min_value=5, max_value=120, value=min(120, derived["n_sb"] + 5), step=1)
-            x_mode = st.selectbox("Asse x", options=["n_sb", "s_sb"], index=0)
+            n_sb_min = st.number_input(
+                "n_sb min",
+                min_value=5,
+                max_value=120,
+                value=max(5, derived["n_sb"] - 5),
+                step=1,
+            )
+            n_sb_max = st.number_input(
+                "n_sb max",
+                min_value=5,
+                max_value=120,
+                value=min(120, derived["n_sb"] + 5),
+                step=1,
+            )
+            x_mode = st.selectbox("X-axis variable", options=["n_sb", "s_sb"], format_func=get_label)
         with controls_right:
-            n_sc_min = st.number_input("n_sc min", min_value=5, max_value=120, value=max(5, derived["n_sc"] - 5), step=1)
-            n_sc_max = st.number_input("n_sc max", min_value=5, max_value=120, value=min(120, derived["n_sc"] + 5), step=1)
-            y_mode = st.selectbox("Asse y", options=["n_sc", "s_sc"], index=0)
+            n_sc_min = st.number_input(
+                "n_sc min",
+                min_value=5,
+                max_value=120,
+                value=max(5, derived["n_sc"] - 5),
+                step=1,
+            )
+            n_sc_max = st.number_input(
+                "n_sc max",
+                min_value=5,
+                max_value=120,
+                value=min(120, derived["n_sc"] + 5),
+                step=1,
+            )
+            y_mode = st.selectbox("Y-axis variable", options=["n_sc", "s_sc"], format_func=get_label)
 
         metric_column = st.selectbox(
-            "Grandezza da mappare",
+            "Mapped quantity",
             options=["alpha", "E_0", "sigma_eps0", "alpha_cluster", "alpha_lda_score"],
             format_func=get_label,
         )
 
         if n_sb_min > n_sb_max or n_sc_min > n_sc_max:
-            st.error("Gli estremi della griglia non sono validi.")
+            st.error("The selected grid bounds are not valid.")
         elif prediction_result is None:
-            st.warning("Le heatmap richiedono prima il caricamento corretto dei modelli ML.")
+            st.warning("The heatmaps require the macro-models to be loaded correctly.")
         else:
             n_sb_values = list(range(int(n_sb_min), int(n_sb_max) + 1))
             n_sc_values = list(range(int(n_sc_min), int(n_sc_max) + 1))
@@ -274,7 +408,7 @@ def main() -> None:
                 grid_df = build_project_grid(values, n_sb_values, n_sc_values)
                 prediction_grid = predict_biella_grid(grid_df)
             except Exception as exc:
-                st.error(f"Impossibile costruire la heatmap: {exc}")
+                st.error(f"Unable to build the heatmaps: {exc}")
             else:
                 highlight_row = {
                     "n_sb": derived["n_sb"],
@@ -307,29 +441,27 @@ def main() -> None:
                     plt.close(heatmap_project)
 
                 st.dataframe(
-                    format_table(
-                        prediction_grid[
-                            [
-                                "n_sb",
-                                "n_sc",
-                                "s_sb",
-                                "s_sc",
-                                "alpha",
-                                "E_0",
-                                "sigma_eps0",
-                                "alpha_cluster",
-                                "alpha_lda_score",
-                            ]
+                    prediction_grid[
+                        [
+                            "n_sb",
+                            "n_sc",
+                            "s_sb",
+                            "s_sc",
+                            "alpha",
+                            "E_0",
+                            "sigma_eps0",
+                            "alpha_cluster",
+                            "alpha_lda_score",
                         ]
-                    ),
+                    ],
                     hide_index=True,
                     use_container_width=True,
                 )
 
                 st.download_button(
-                    "Scarica griglia predetta",
+                    "Download predicted grid",
                     data=prediction_grid.to_csv(index=False).encode("utf-8"),
-                    file_name="project_heatmap_grid.csv",
+                    file_name="macro_model_heatmaps_grid.csv",
                     mime="text/csv",
                     use_container_width=True,
                 )

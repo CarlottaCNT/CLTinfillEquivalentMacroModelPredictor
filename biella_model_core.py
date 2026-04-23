@@ -278,7 +278,7 @@ DISPLAY_LABELS_HTML = {
     "n_sc": "n<sub>sc</sub>",
     "N_tot": "N<sub>tot</sub>",
     "E_0": "E<sub>0</sub>",
-    "sigma_eps0": "&sigma;<sub>&epsilon;ps0</sub>",
+    "sigma_eps0": "&sigma;<sub>eps0</sub>",
     "alpha": "&alpha;",
     "alpha_cluster": "Selected cluster",
     "alpha_cluster0": "&alpha; cluster 0",
@@ -307,7 +307,7 @@ DISPLAY_LABELS_MATH = {
     "n_sc": r"$n_{sc}$",
     "N_tot": r"$N_{tot}$",
     "E_0": r"$E_0$",
-    "sigma_eps0": r"$\sigma_{\epsilon ps0}$",
+    "sigma_eps0": r"$\sigma_{eps0}$",
     "alpha": r"$\alpha$",
     "alpha_cluster": "Selected cluster",
     "alpha_cluster0": r"$\alpha$ cluster 0",
@@ -615,8 +615,8 @@ def create_constitutive_law_figure(curve_df: pd.DataFrame) -> Any:
             fontsize=9,
         )
 
-    ax.set_xlabel("Generalized displacement")
-    ax.set_ylabel("Generalized force")
+    ax.set_xlabel("Equivalent deformation")
+    ax.set_ylabel("Equivalent stress")
     ax.set_title("Equivalent Macro-model Constitutive Law")
     ax.grid(True, linestyle="--", linewidth=0.6, alpha=0.7)
     fig.tight_layout()
@@ -769,21 +769,28 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
         rotation=90.0,
     )
 
+    panel_box = {"boxstyle": "round,pad=0.25", "facecolor": "white", "edgecolor": "#c4b28b", "alpha": 0.9}
     ax.text(
-        panel_x + length / 2.0,
-        -0.19 * outer_height,
-        rf"$n_{{sb}}$ = {derived['n_sb']}  |  $s_{{sb}}$ = {case['s_sb']:.1f} mm",
+        panel_x + 0.50 * length,
+        panel_y + 0.10 * height,
+        rf"$n_{{sb}}$ = {derived['n_sb']}" + "\n" + rf"$s_{{sb}}$ = {case['s_sb']:.1f} mm",
         ha="center",
-        fontsize=10,
-        color="black",
-    )
-    ax.text(
-        outer_width + 0.08 * outer_width,
-        panel_y + height / 2.0 - 0.13 * outer_height,
-        rf"$n_{{sc}}$ = {derived['n_sc']}  |  $s_{{sc}}$ = {case['s_sc']:.1f} mm",
         va="center",
         fontsize=10,
         color="black",
+        bbox=panel_box,
+        zorder=8,
+    )
+    ax.text(
+        panel_x + 0.83 * length,
+        panel_y + 0.56 * height,
+        rf"$n_{{sc}}$ = {derived['n_sc']}" + "\n" + rf"$s_{{sc}}$ = {case['s_sc']:.1f} mm",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color="black",
+        bbox=panel_box,
+        zorder=8,
     )
 
     ax.set_xlim(-0.06 * outer_width, outer_width + 0.26 * outer_width)
