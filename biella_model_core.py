@@ -1,0 +1,723 @@
+from __future__ import annotations
+
+from functools import lru_cache
+import importlib.util
+from pathlib import Path
+import sys
+from typing import Any, Mapping
+
+import matplotlib.pyplot as plt
+from matplotlib.colors import ListedColormap
+from matplotlib.patches import Rectangle
+import numpy as np
+import pandas as pd
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PYCARET_ROOT = PROJECT_ROOT / "PyCaret_Regression_Evaluation"
+GUI_ROOT = Path(__file__).resolve().parent
+
+
+def _first_existing_path(*candidates: Path) -> Path:
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+DEFAULT_MODEL_PATHS = {
+    "alpha_cluster0": _first_existing_path(
+        GUI_ROOT / "alpha_CatBoostRegressor_tuned.pkl",
+        PYCARET_ROOT
+        / "alpha_clusters"
+        / "Point_6_160"
+        / "cluster0"
+        / "model_1_CatBoostRegressor"
+        / "alpha_CatBoostRegressor_tuned.pkl",
+    ),
+    "alpha_cluster1": _first_existing_path(
+        GUI_ROOT / "alpha_Ridge_tuned.pkl",
+        PYCARET_ROOT
+        / "alpha_clusters"
+        / "Point_6_160"
+        / "cluster1"
+        / "model_1_Ridge"
+        / "alpha_Ridge_tuned.pkl",
+    ),
+    "E_0": _first_existing_path(
+        GUI_ROOT / "E_0_CatBoostRegressor_tuned.pkl",
+        PYCARET_ROOT / "E_0" / "model_1_CatBoostRegressor" / "E_0_CatBoostRegressor_tuned.pkl",
+    ),
+    "sigma_eps0": _first_existing_path(
+        GUI_ROOT / "sigma_eps0_CatBoostRegressor_tuned.pkl",
+        PYCARET_ROOT
+        / "sigma_eps0"
+        / "model_1_CatBoostRegressor"
+        / "sigma_eps0_CatBoostRegressor_tuned.pkl",
+    ),
+}
+
+FEATURE_COLUMNS = [
+    "L",
+    "H",
+    "Bc",
+    "Hc",
+    "Bb",
+    "Hb",
+    "fc",
+    "fy",
+    "rho_c",
+    "rho_t",
+    "rho_b",
+    "eta",
+    "q",
+    "t_CLT",
+    "s_sb",
+    "s_sc",
+]
+
+PARAMETER_SPECS: dict[str, dict[str, Any]] = {
+    "L": {
+        "label": "L",
+        "description": "Wall clear length [mm]",
+        "min": 4000.0,
+        "max": 7000.0,
+        "default": 6000.0,
+        "step": 50.0,
+        "format": "%.0f",
+    },
+    "H": {
+        "label": "H",
+        "description": "Wall clear height [mm]",
+        "min": 3000.0,
+        "max": 4200.0,
+        "default": 3600.0,
+        "step": 50.0,
+        "format": "%.0f",
+    },
+    "Bc": {
+        "label": "Bc",
+        "description": "Column width [mm]",
+        "min": 300.0,
+        "max": 700.0,
+        "default": 400.0,
+        "step": 10.0,
+        "format": "%.0f",
+    },
+    "Hc": {
+        "label": "Hc",
+        "description": "Column depth [mm]",
+        "min": 300.0,
+        "max": 700.0,
+        "default": 500.0,
+        "step": 10.0,
+        "format": "%.0f",
+    },
+    "Bb": {
+        "label": "Bb",
+        "description": "Beam width [mm]",
+        "min": 250.0,
+        "max": 1200.0,
+        "default": 300.0,
+        "step": 10.0,
+        "format": "%.0f",
+    },
+    "Hb": {
+        "label": "Hb",
+        "description": "Beam depth [mm]",
+        "min": 250.0,
+        "max": 800.0,
+        "default": 500.0,
+        "step": 10.0,
+        "format": "%.0f",
+    },
+    "fc": {
+        "label": "fc",
+        "description": "Concrete compressive strength [MPa]",
+        "min": 20.0,
+        "max": 50.0,
+        "default": 35.0,
+        "step": 1.0,
+        "format": "%.0f",
+    },
+    "fy": {
+        "label": "fy",
+        "description": "Steel yield strength [MPa]",
+        "min": 350.0,
+        "max": 550.0,
+        "default": 450.0,
+        "step": 5.0,
+        "format": "%.0f",
+    },
+    "rho_c": {
+        "label": "rho_c",
+        "description": "Column reinforcement ratio [%]",
+        "min": 0.5,
+        "max": 5.0,
+        "default": 2.5,
+        "step": 0.1,
+        "format": "%.1f",
+    },
+    "rho_t": {
+        "label": "rho_t",
+        "description": "Top beam reinforcement ratio [%]",
+        "min": 0.5,
+        "max": 5.0,
+        "default": 3.0,
+        "step": 0.1,
+        "format": "%.1f",
+    },
+    "rho_b": {
+        "label": "rho_b",
+        "description": "Bottom beam reinforcement ratio [%]",
+        "min": 0.5,
+        "max": 5.0,
+        "default": 2.0,
+        "step": 0.1,
+        "format": "%.1f",
+    },
+    "eta": {
+        "label": "eta",
+        "description": "Axial load ratio [%]",
+        "min": 5.0,
+        "max": 20.0,
+        "default": 12.0,
+        "step": 0.5,
+        "format": "%.1f",
+    },
+    "q": {
+        "label": "q",
+        "description": "Distributed load [kN/m]",
+        "min": 20.0,
+        "max": 50.0,
+        "default": 40.0,
+        "step": 1.0,
+        "format": "%.0f",
+    },
+    "t_CLT": {
+        "label": "t_CLT",
+        "description": "CLT thickness [mm]",
+        "min": 60.0,
+        "max": 150.0,
+        "default": 100.0,
+        "step": 5.0,
+        "format": "%.0f",
+    },
+    "s_sb": {
+        "label": "s_sb",
+        "description": "Beam screw spacing [mm]",
+        "min": 100.0,
+        "max": 300.0,
+        "default": 240.0,
+        "step": 1.0,
+        "format": "%.0f",
+    },
+    "s_sc": {
+        "label": "s_sc",
+        "description": "Column screw spacing [mm]",
+        "min": 80.0,
+        "max": 220.0,
+        "default": 180.0,
+        "step": 1.0,
+        "format": "%.0f",
+    },
+}
+
+PARAMETER_GROUPS = {
+    "Geometry": ["L", "H", "Bc", "Hc", "Bb", "Hb", "t_CLT"],
+    "Materials": ["fc", "fy", "rho_c", "rho_t", "rho_b", "eta", "q"],
+    "Connections": ["s_sb", "s_sc"],
+}
+
+LDA_COEFFICIENTS = {
+    "L": -0.004127,
+    "H": 0.005008,
+    "Bc": -0.001632,
+    "Hc": -0.015948,
+    "t_CLT": -0.007845,
+    "eta": 5.457356,
+    "q": -0.005015,
+    "rho_c": -50.856979,
+    "rho_t": 28.315319,
+    "fc": -0.019418,
+    "fy": -0.004311,
+    "Hb": 0.010861,
+    "Bb": 0.002984,
+    "rho_b": 8.598059,
+    "s_sb": -0.068250,
+    "s_sc": 0.116587,
+}
+
+LDA_INTERCEPT = 0.428096
+
+LABELS = {
+    "alpha": "alpha",
+    "alpha_cluster0": "alpha cluster 0",
+    "alpha_cluster1": "alpha cluster 1",
+    "alpha_cluster": "Alpha cluster",
+    "alpha_lda_score": "LDA score",
+    "E_0": "E_0",
+    "sigma_eps0": "sigma_eps0",
+    "n_sb": "n_sb",
+    "n_sc": "n_sc",
+    "s_sb": "s_sb [mm]",
+    "s_sc": "s_sc [mm]",
+}
+
+VALUE_SCALE = {}
+
+
+def default_feature_values() -> dict[str, float]:
+    return {name: float(spec["default"]) for name, spec in PARAMETER_SPECS.items()}
+
+
+def ensure_pandas_available() -> None:
+    if hasattr(pd, "DataFrame"):
+        return
+
+    source = getattr(pd, "__file__", None) or "namespace package"
+    raise RuntimeError(
+        "pandas is not fully available in the current Python environment. "
+        f"Current import source: {source}. Install a complete pandas build in the "
+        "same environment used to run Streamlit."
+    )
+
+
+def sanitize_case_inputs(values: Mapping[str, Any]) -> dict[str, float]:
+    sanitized: dict[str, float] = {}
+    for name, spec in PARAMETER_SPECS.items():
+        value = float(values.get(name, spec["default"]))
+        value = max(float(spec["min"]), min(float(spec["max"]), value))
+        sanitized[name] = value
+
+    sanitized["fc"] = abs(sanitized["fc"])
+    sanitized["rho_t"] = max(sanitized["rho_t"], 1e-6)
+    sanitized["rho_b"] = max(sanitized["rho_b"], 1e-6)
+    sanitized["s_sb"] = max(sanitized["s_sb"], 1.0)
+    sanitized["s_sc"] = max(sanitized["s_sc"], 1.0)
+    return sanitized
+
+
+def compute_case_derived_values(values: Mapping[str, Any]) -> dict[str, float]:
+    case = sanitize_case_inputs(values)
+    n_sb = max(1, int(round(case["L"] / case["s_sb"])))
+    n_sc = max(1, int(round(case["H"] / case["s_sc"])))
+    axial_load = case["Bc"] * case["Hc"] * case["fc"] * (case["eta"] / 100.0) / 1000.0
+
+    return {
+        "n_sb": n_sb,
+        "n_sc": n_sc,
+        "N_tot": n_sb + n_sc,
+        "BbFactor": case["Bb"] / case["Bc"],
+        "HbFactor": case["L"] / case["Hb"],
+        "CLT_thick": case["t_CLT"],
+        "ni": case["eta"] / 100.0,
+        "EleLoad": case["q"],
+        "rho_col": case["rho_c"] / 100.0,
+        "rho_beamtop": case["rho_t"] / 100.0,
+        "rho_beambotFactor": case["rho_b"] / case["rho_t"],
+        "Fy": case["fy"],
+        "n_screw_beam": n_sb,
+        "n_screw_col": n_sc,
+        "N": axial_load,
+    }
+
+
+def build_feature_frame(values: Mapping[str, Any]) -> pd.DataFrame:
+    ensure_pandas_available()
+    case = sanitize_case_inputs(values)
+    return pd.DataFrame([{column: case[column] for column in FEATURE_COLUMNS}])
+
+
+def compute_lda_score(row: Mapping[str, Any]) -> float:
+    score = LDA_INTERCEPT
+    for column, coefficient in LDA_COEFFICIENTS.items():
+        score += coefficient * float(row[column])
+    return float(score)
+
+
+def build_project_grid(
+    base_case: Mapping[str, Any],
+    n_sb_values: list[int],
+    n_sc_values: list[int],
+) -> pd.DataFrame:
+    ensure_pandas_available()
+    case = sanitize_case_inputs(base_case)
+    rows = []
+    for n_sb in sorted(set(int(value) for value in n_sb_values if int(value) > 0)):
+        for n_sc in sorted(set(int(value) for value in n_sc_values if int(value) > 0)):
+            row = dict(case)
+            row["s_sb"] = case["L"] / float(n_sb)
+            row["s_sc"] = case["H"] / float(n_sc)
+            rows.append(row)
+
+    if not rows:
+        raise ValueError("The project grid is empty. Choose at least one n_sb and one n_sc value.")
+
+    return pd.DataFrame(rows, columns=FEATURE_COLUMNS)
+
+
+def ensure_project_root_on_path() -> None:
+    project_root = str(PROJECT_ROOT)
+    if project_root not in sys.path:
+        sys.path.insert(0, project_root)
+
+
+@lru_cache(maxsize=None)
+def _load_helper_module(module_name: str, module_path: str) -> Any:
+    ensure_project_root_on_path()
+    spec = importlib.util.spec_from_file_location(module_name, module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to create import spec for {module_path}")
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@lru_cache(maxsize=None)
+def load_ml_models() -> dict[str, Any]:
+    try:
+        import joblib
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "joblib is required to load the biella regression models."
+        ) from exc
+
+    try:
+        import pycaret  # noqa: F401
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "pycaret is required to load the exported PyCaret .pkl models."
+        ) from exc
+
+    models = {}
+    for name, path in DEFAULT_MODEL_PATHS.items():
+        if not path.exists():
+            raise FileNotFoundError(f"Model file not found: {path}")
+        models[name] = joblib.load(path)
+    return models
+
+
+def predict_biella_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
+    ensure_pandas_available()
+    models = load_ml_models()
+    features = build_feature_frame(values)
+    case = sanitize_case_inputs(values)
+    derived = compute_case_derived_values(case)
+
+    alpha_cluster0 = float(models["alpha_cluster0"].predict(features)[0])
+    alpha_cluster1 = float(models["alpha_cluster1"].predict(features)[0])
+    e_0 = float(models["E_0"].predict(features)[0])
+    sigma_eps0 = float(models["sigma_eps0"].predict(features)[0])
+
+    lda_score = compute_lda_score(case)
+    alpha_cluster = int(1 if lda_score > 0.0 else 0)
+    alpha = alpha_cluster1 if alpha_cluster == 1 else alpha_cluster0
+
+    prediction_row = {
+        **case,
+        **derived,
+        "alpha_cluster0": alpha_cluster0,
+        "alpha_cluster1": alpha_cluster1,
+        "E_0": e_0,
+        "sigma_eps0": sigma_eps0,
+        "alpha_lda_score": lda_score,
+        "alpha_cluster": alpha_cluster,
+        "alpha": alpha,
+    }
+
+    summary_table = pd.DataFrame(
+        [
+            ("alpha cluster 0", alpha_cluster0),
+            ("alpha cluster 1", alpha_cluster1),
+            ("LDA score", lda_score),
+            ("selected cluster", alpha_cluster),
+            ("alpha", alpha),
+            ("E_0", e_0),
+            ("sigma_eps0", sigma_eps0),
+        ],
+        columns=["Parameter", "Value"],
+    )
+
+    return {
+        "features": features,
+        "prediction_row": prediction_row,
+        "summary_table": summary_table,
+    }
+
+
+def predict_biella_grid(df: pd.DataFrame) -> pd.DataFrame:
+    ensure_pandas_available()
+    models = load_ml_models()
+    missing_columns = [column for column in FEATURE_COLUMNS if column not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing feature columns for prediction: {missing_columns}")
+
+    prediction_df = df.copy()
+    x = prediction_df[FEATURE_COLUMNS]
+
+    prediction_df["alpha_cluster0"] = models["alpha_cluster0"].predict(x)
+    prediction_df["alpha_cluster1"] = models["alpha_cluster1"].predict(x)
+    prediction_df["E_0"] = models["E_0"].predict(x)
+    prediction_df["sigma_eps0"] = models["sigma_eps0"].predict(x)
+
+    lda_score = np.full(len(prediction_df), LDA_INTERCEPT, dtype=float)
+    for column, coefficient in LDA_COEFFICIENTS.items():
+        lda_score += coefficient * prediction_df[column].astype(float).to_numpy()
+
+    prediction_df["alpha_lda_score"] = lda_score
+    prediction_df["alpha_cluster"] = np.where(prediction_df["alpha_lda_score"] > 0.0, 1, 0)
+    prediction_df["alpha"] = np.where(
+        prediction_df["alpha_cluster"] == 1,
+        prediction_df["alpha_cluster1"],
+        prediction_df["alpha_cluster0"],
+    )
+
+    prediction_df["n_sb"] = np.maximum(1, np.rint(prediction_df["L"] / prediction_df["s_sb"]).astype(int))
+    prediction_df["n_sc"] = np.maximum(1, np.rint(prediction_df["H"] / prediction_df["s_sc"]).astype(int))
+    prediction_df["N_tot"] = prediction_df["n_sb"] + prediction_df["n_sc"]
+    return prediction_df
+
+
+def build_constitutive_law_points(prediction_row: Mapping[str, Any]) -> pd.DataFrame:
+    ensure_pandas_available()
+    stiffness = float(prediction_row["E_0"])
+    sigma_eps0 = float(prediction_row["sigma_eps0"])
+    alpha = float(prediction_row["alpha"])
+
+    if stiffness == 0.0:
+        raise ValueError("E_0 is zero, so the constitutive law cannot be built.")
+    if alpha == 0.0:
+        raise ValueError("alpha is zero, so the constitutive law cannot be built.")
+
+    uy = sigma_eps0 / stiffness
+    umax = uy + ((-sigma_eps0) / (stiffness * alpha))
+    uu = umax * 10.0
+
+    return pd.DataFrame(
+        {
+            "Displacement": [0.0, uy, umax, uu],
+            "Force": [0.0, sigma_eps0, 0.0, 0.0],
+            "Point": ["origin", "yield", "softening", "tail"],
+        }
+    )
+
+
+def create_constitutive_law_figure(curve_df: pd.DataFrame) -> Any:
+    fig, ax = plt.subplots(figsize=(7.0, 4.8))
+    ax.plot(curve_df["Displacement"], curve_df["Force"], color="darkred", linewidth=2.0)
+    ax.scatter(curve_df["Displacement"], curve_df["Force"], color="darkslategray", zorder=3)
+
+    for _, row in curve_df.iterrows():
+        ax.annotate(
+            row["Point"],
+            (row["Displacement"], row["Force"]),
+            textcoords="offset points",
+            xytext=(6, 8),
+            fontsize=9,
+        )
+
+    ax.set_xlabel("Generalized displacement")
+    ax.set_ylabel("Generalized force")
+    ax.set_title("Equivalent Strut Constitutive Law")
+    ax.grid(True, linestyle="--", linewidth=0.6, alpha=0.7)
+    fig.tight_layout()
+    return fig
+
+
+def create_geometry_figure(values: Mapping[str, Any]) -> Any:
+    case = sanitize_case_inputs(values)
+    derived = compute_case_derived_values(case)
+
+    length = case["L"]
+    height = case["H"]
+    column_depth = case["Hc"]
+    beam_depth = case["Hb"]
+    outer_width = length + 2.0 * column_depth
+    outer_height = height + 2.0 * beam_depth
+
+    fig, ax = plt.subplots(figsize=(8.0, 5.8))
+    ax.set_aspect("equal")
+
+    panel_x = column_depth
+    panel_y = beam_depth
+
+    beam_color = "#d9d9d9"
+    panel_color = "#ead6ae"
+
+    ax.add_patch(Rectangle((0, 0), outer_width, beam_depth, facecolor=beam_color, edgecolor="#b0b0b0"))
+    ax.add_patch(
+        Rectangle((0, beam_depth + height), outer_width, beam_depth, facecolor=beam_color, edgecolor="#b0b0b0")
+    )
+    ax.add_patch(Rectangle((0, 0), column_depth, outer_height, facecolor=beam_color, edgecolor="#b0b0b0"))
+    ax.add_patch(
+        Rectangle((column_depth + length, 0), column_depth, outer_height, facecolor=beam_color, edgecolor="#b0b0b0")
+    )
+    ax.add_patch(Rectangle((panel_x, panel_y), length, height, facecolor=panel_color, edgecolor="#8e8e8e", lw=1.5))
+
+    beam_screw_spacing = length / (derived["n_sb"] + 1)
+    for index in range(1, derived["n_sb"] + 1):
+        screw_x = panel_x + index * beam_screw_spacing
+        ax.plot(screw_x, panel_y, marker="o", color="#2b6ca3", markersize=2.8)
+        ax.plot(screw_x, panel_y + height, marker="o", color="#2b6ca3", markersize=2.8)
+
+    col_screw_spacing = height / (derived["n_sc"] + 1)
+    for index in range(1, derived["n_sc"] + 1):
+        screw_y = panel_y + index * col_screw_spacing
+        ax.plot(panel_x, screw_y, marker="o", color="#2b6ca3", markersize=2.8)
+        ax.plot(panel_x + length, screw_y, marker="o", color="#2b6ca3", markersize=2.8)
+
+    ax.text(panel_x + length / 2.0, outer_height + 0.11 * outer_height, f"q = {case['q']:.1f} kN/m", ha="center")
+    ax.text(column_depth / 2.0, outer_height + 0.04 * outer_height, f"N = {derived['N']:.1f} kN", ha="center")
+    ax.text(column_depth + length + column_depth / 2.0, outer_height + 0.04 * outer_height, f"N = {derived['N']:.1f} kN", ha="center")
+
+    ax.text(panel_x + length / 2.0, -0.12 * outer_height, f"L = {length:.0f} mm", ha="center")
+    ax.text(outer_width + 0.08 * outer_width, panel_y + height / 2.0, f"H = {height:.0f} mm", va="center")
+    ax.text(panel_x + length / 2.0, -0.18 * outer_height, f"n_sb = {derived['n_sb']}  |  s_sb = {case['s_sb']:.1f} mm", ha="center")
+    ax.text(outer_width + 0.08 * outer_width, panel_y + height / 2.0 - 0.12 * outer_height, f"n_sc = {derived['n_sc']}  |  s_sc = {case['s_sc']:.1f} mm", va="center")
+
+    ax.set_xlim(-0.05 * outer_width, outer_width + 0.22 * outer_width)
+    ax.set_ylim(-0.22 * outer_height, outer_height + 0.18 * outer_height)
+    ax.axis("off")
+    fig.tight_layout()
+    return fig
+
+
+def create_force_displacement_figure(force_disp: np.ndarray) -> Any:
+    if force_disp.size == 0:
+        raise ValueError("Empty force-displacement array.")
+
+    disp = force_disp[:, 0]
+    force = force_disp[:, 1] / 1000.0
+
+    fig, ax = plt.subplots(figsize=(7.0, 4.8))
+    ax.plot(disp, force, color="darkred", linewidth=2.0)
+    ax.set_xlabel("Displacement [mm]")
+    ax.set_ylabel("Force [kN]")
+    ax.set_title("OpenSees Pushover Curve")
+    ax.grid(True, linestyle="--", linewidth=0.6, alpha=0.7)
+    fig.tight_layout()
+    return fig
+
+
+def format_prediction_table(prediction_row: Mapping[str, Any]) -> pd.DataFrame:
+    ensure_pandas_available()
+    ordered_columns = [
+        "alpha_cluster0",
+        "alpha_cluster1",
+        "alpha_lda_score",
+        "alpha_cluster",
+        "alpha",
+        "E_0",
+        "sigma_eps0",
+        "n_sb",
+        "n_sc",
+        "N_tot",
+    ]
+    return pd.DataFrame(
+        [(LABELS.get(column, column), prediction_row[column]) for column in ordered_columns],
+        columns=["Parameter", "Value"],
+    )
+
+
+def format_case_table(case: Mapping[str, Any]) -> pd.DataFrame:
+    ensure_pandas_available()
+    return pd.DataFrame([(column, case[column]) for column in FEATURE_COLUMNS], columns=["Variable", "Value"])
+
+
+def get_label(name: str) -> str:
+    return LABELS.get(name, name.replace("_", " "))
+
+
+def create_heatmap_figure(
+    df: pd.DataFrame,
+    value_column: str,
+    x_column: str,
+    y_column: str,
+    highlight_row: Mapping[str, Any] | None = None,
+) -> Any:
+    plot_df = df.copy()
+    grid = plot_df.pivot(index=y_column, columns=x_column, values=value_column).sort_index().sort_index(axis=1)
+
+    fig, ax = plt.subplots(figsize=(7.4, 5.6))
+
+    if value_column == "alpha_cluster":
+        image = ax.imshow(
+            grid.values,
+            origin="lower",
+            aspect="auto",
+            cmap=ListedColormap(["#355c7d", "#f67280"]),
+            vmin=-0.5,
+            vmax=1.5,
+        )
+    else:
+        image = ax.imshow(grid.values, origin="lower", aspect="auto", cmap="viridis")
+
+    x_values = grid.columns.to_list()
+    y_values = grid.index.to_list()
+    x_step = max(1, len(x_values) // 8)
+    y_step = max(1, len(y_values) // 8)
+
+    x_ticks = list(range(0, len(x_values), x_step))
+    y_ticks = list(range(0, len(y_values), y_step))
+
+    ax.set_xticks(x_ticks)
+    ax.set_xticklabels([f"{x_values[i]:.0f}" if abs(x_values[i] - round(x_values[i])) < 1e-6 else f"{x_values[i]:.1f}" for i in x_ticks])
+    ax.set_yticks(y_ticks)
+    ax.set_yticklabels([f"{y_values[i]:.0f}" if abs(y_values[i] - round(y_values[i])) < 1e-6 else f"{y_values[i]:.1f}" for i in y_ticks])
+
+    ax.set_xlabel(get_label(x_column))
+    ax.set_ylabel(get_label(y_column))
+    ax.set_title(get_label(value_column))
+
+    if highlight_row is not None:
+        highlight_x = float(highlight_row[x_column])
+        highlight_y = float(highlight_row[y_column])
+        x_pos = min(range(len(x_values)), key=lambda i: abs(float(x_values[i]) - highlight_x))
+        y_pos = min(range(len(y_values)), key=lambda i: abs(float(y_values[i]) - highlight_y))
+        ax.scatter(x_pos, y_pos, s=120, facecolors="none", edgecolors="red", linewidths=2)
+
+    cbar = plt.colorbar(image, ax=ax)
+    cbar.set_label(get_label(value_column))
+    fig.tight_layout()
+    return fig
+
+
+def run_single_pushover(case_values: Mapping[str, Any], prediction_row: Mapping[str, Any]) -> dict[str, Any]:
+    ensure_pandas_available()
+    evaluator_path = _first_existing_path(
+        GUI_ROOT / "biella_evaluator_opensees.py",
+        PYCARET_ROOT / "biella_evaluator_opensees.py",
+    )
+    if not evaluator_path.exists():
+        raise FileNotFoundError(f"OpenSees evaluator not found: {evaluator_path}")
+
+    case = {**sanitize_case_inputs(case_values), **compute_case_derived_values(case_values)}
+    case["alpha"] = float(prediction_row["alpha"])
+    case["E_0"] = float(prediction_row["E_0"])
+    case["sigma_eps0"] = float(prediction_row["sigma_eps0"])
+
+    try:
+        evaluator = _load_helper_module("biella_evaluator_opensees", str(evaluator_path))
+        force_disp, _ = evaluator.run_pushover(case)
+        summary = evaluator.summarize_pushover(case, force_disp)
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            f"The OpenSees run requires the missing Python package '{exc.name}'."
+        ) from exc
+    except Exception as exc:
+        raise RuntimeError(f"Single model execution failed: {exc}") from exc
+
+    force_disp_array = np.asarray(force_disp, dtype=float)
+    summary_df = pd.DataFrame(
+        [(key, value) for key, value in summary.items()],
+        columns=["Metric", "Value"],
+    )
+
+    curve_df = pd.DataFrame(force_disp_array, columns=["Displacement", "Force"])
+    return {
+        "force_disp": force_disp_array,
+        "curve_df": curve_df,
+        "summary": summary,
+        "summary_df": summary_df,
+    }

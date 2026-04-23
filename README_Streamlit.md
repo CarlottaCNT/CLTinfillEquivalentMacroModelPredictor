@@ -6,6 +6,7 @@
    `streamlit run GUI/streamlit_app.py`
 
 Notes:
-- The default model file is `GUI/model16Var.pkl`.
-- If model loading fails, make sure `catboost` is installed in the same Python environment used by Streamlit.
+- The app now uses the new PyCaret models stored in `PyCaret_Regression_Evaluation`.
+- The constitutive law is predicted from the same 16 input variables used by `optimize_biella_case.py`.
+- The `Singolo Modello` tab uses `biella_evaluator_opensees.py`, so `openseespy`, `opsvis`, and related dependencies must be available.
 - Streamlit Community Cloud reads `requirements.txt`, so this repository includes that filename both in the root and inside `GUI`.
