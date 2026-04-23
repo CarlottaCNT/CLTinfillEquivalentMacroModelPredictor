@@ -334,7 +334,7 @@ def main() -> None:
                 )
 
                 st.download_button(
-                    "Download grid points",
+                    "Scarica griglia predetta",
                     data=prediction_grid.to_csv(index=False).encode("utf-8"),
                     file_name="project_heatmap_grid.csv",
                     mime="text/csv",
