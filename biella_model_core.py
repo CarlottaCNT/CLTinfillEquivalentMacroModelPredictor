@@ -228,6 +228,116 @@ PARAMETER_GROUPS = {
     "Connections": ["s_sb", "s_sc"],
 }
 
+DISPLAY_LABELS = {
+    "L": "L",
+    "H": "H",
+    "Bc": "B_c",
+    "Hc": "H_c",
+    "Bb": "B_b",
+    "Hb": "H_b",
+    "fc": "f_c",
+    "fy": "f_y",
+    "rho_c": "rho_c",
+    "rho_t": "rho_t",
+    "rho_b": "rho_b",
+    "eta": "eta",
+    "q": "q",
+    "t_CLT": "t_CLT",
+    "s_sb": "s_sb",
+    "s_sc": "s_sc",
+    "n_sb": "n_sb",
+    "n_sc": "n_sc",
+    "N_tot": "N_tot",
+    "E_0": "E_0",
+    "sigma_eps0": "sigma_eps0",
+    "alpha": "alpha",
+    "alpha_cluster": "Selected cluster",
+    "alpha_cluster0": "alpha cluster 0",
+    "alpha_cluster1": "alpha cluster 1",
+    "alpha_lda_score": "LDA score",
+}
+
+DISPLAY_LABELS_HTML = {
+    "L": "L",
+    "H": "H",
+    "Bc": "B<sub>c</sub>",
+    "Hc": "H<sub>c</sub>",
+    "Bb": "B<sub>b</sub>",
+    "Hb": "H<sub>b</sub>",
+    "fc": "f<sub>c</sub>",
+    "fy": "f<sub>y</sub>",
+    "rho_c": "&rho;<sub>c</sub>",
+    "rho_t": "&rho;<sub>t</sub>",
+    "rho_b": "&rho;<sub>b</sub>",
+    "eta": "&eta;",
+    "q": "q",
+    "t_CLT": "t<sub>CLT</sub>",
+    "s_sb": "s<sub>sb</sub>",
+    "s_sc": "s<sub>sc</sub>",
+    "n_sb": "n<sub>sb</sub>",
+    "n_sc": "n<sub>sc</sub>",
+    "N_tot": "N<sub>tot</sub>",
+    "E_0": "E<sub>0</sub>",
+    "sigma_eps0": "&sigma;<sub>&epsilon;ps0</sub>",
+    "alpha": "&alpha;",
+    "alpha_cluster": "Selected cluster",
+    "alpha_cluster0": "&alpha; cluster 0",
+    "alpha_cluster1": "&alpha; cluster 1",
+    "alpha_lda_score": "LDA score",
+}
+
+DISPLAY_LABELS_MATH = {
+    "L": r"$L$",
+    "H": r"$H$",
+    "Bc": r"$B_c$",
+    "Hc": r"$H_c$",
+    "Bb": r"$B_b$",
+    "Hb": r"$H_b$",
+    "fc": r"$f_c$",
+    "fy": r"$f_y$",
+    "rho_c": r"$\rho_c$",
+    "rho_t": r"$\rho_t$",
+    "rho_b": r"$\rho_b$",
+    "eta": r"$\eta$",
+    "q": r"$q$",
+    "t_CLT": r"$t_{CLT}$",
+    "s_sb": r"$s_{sb}$",
+    "s_sc": r"$s_{sc}$",
+    "n_sb": r"$n_{sb}$",
+    "n_sc": r"$n_{sc}$",
+    "N_tot": r"$N_{tot}$",
+    "E_0": r"$E_0$",
+    "sigma_eps0": r"$\sigma_{\epsilon ps0}$",
+    "alpha": r"$\alpha$",
+    "alpha_cluster": "Selected cluster",
+    "alpha_cluster0": r"$\alpha$ cluster 0",
+    "alpha_cluster1": r"$\alpha$ cluster 1",
+    "alpha_lda_score": "LDA score",
+}
+
+DISPLAY_UNITS = {
+    "L": "mm",
+    "H": "mm",
+    "Bc": "mm",
+    "Hc": "mm",
+    "Bb": "mm",
+    "Hb": "mm",
+    "fc": "MPa",
+    "fy": "MPa",
+    "rho_c": "%",
+    "rho_t": "%",
+    "rho_b": "%",
+    "eta": "%",
+    "q": "kN/m",
+    "t_CLT": "mm",
+    "s_sb": "mm",
+    "s_sc": "mm",
+    "N_tot": "-",
+    "E_0": "-",
+    "sigma_eps0": "-",
+    "alpha": "-",
+}
+
 LDA_COEFFICIENTS = {
     "L": -0.004127,
     "H": 0.005008,
@@ -249,19 +359,7 @@ LDA_COEFFICIENTS = {
 
 LDA_INTERCEPT = 0.428096
 
-LABELS = {
-    "alpha": "alpha",
-    "alpha_cluster0": "alpha cluster 0",
-    "alpha_cluster1": "alpha cluster 1",
-    "alpha_cluster": "Alpha cluster",
-    "alpha_lda_score": "LDA score",
-    "E_0": "E_0",
-    "sigma_eps0": "sigma_eps0",
-    "n_sb": "n_sb",
-    "n_sc": "n_sc",
-    "s_sb": "s_sb [mm]",
-    "s_sc": "s_sc [mm]",
-}
+LABELS = DISPLAY_LABELS
 
 VALUE_SCALE = {}
 
@@ -380,7 +478,7 @@ def load_ml_models() -> dict[str, Any]:
         import joblib
     except ModuleNotFoundError as exc:
         raise RuntimeError(
-            "joblib is required to load the biella regression models."
+            "joblib is required to load the macro-model regression models."
         ) from exc
 
     try:
@@ -519,7 +617,7 @@ def create_constitutive_law_figure(curve_df: pd.DataFrame) -> Any:
 
     ax.set_xlabel("Generalized displacement")
     ax.set_ylabel("Generalized force")
-    ax.set_title("Equivalent Strut Constitutive Law")
+    ax.set_title("Equivalent Macro-model Constitutive Law")
     ax.grid(True, linestyle="--", linewidth=0.6, alpha=0.7)
     fig.tight_layout()
     return fig
@@ -580,6 +678,7 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
             xytext=start,
             arrowprops={"arrowstyle": "<->", "color": "gray", "lw": 1.5},
             zorder=7,
+            annotation_clip=False,
         )
         ax.text(
             text_position[0],
@@ -603,11 +702,12 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
             xytext=(arrow_x, axial_arrow_y0),
             arrowprops={"arrowstyle": "-|>", "lw": 2.4, "color": "firebrick"},
             zorder=6,
+            annotation_clip=False,
         )
         ax.text(
             arrow_x,
             outer_height + 0.10 * outer_height,
-            f"N_col = {derived['N']:.1f} kN",
+            rf"$N_{{col}}$ = {derived['N']:.1f} kN",
             ha="center",
             va="bottom",
             fontsize=10,
@@ -627,11 +727,12 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
             xytext=(arrow_x, distributed_arrow_y0),
             arrowprops={"arrowstyle": "-|>", "lw": 1.8, "color": "darkslategray"},
             zorder=6,
+            annotation_clip=False,
         )
     ax.text(
         panel_x + length / 2.0,
         outer_height + 0.14 * outer_height,
-        f"q = {case['q']:.1f} kN/m",
+        rf"$q$ = {case['q']:.1f} kN/m",
         ha="center",
         va="bottom",
         fontsize=10,
@@ -644,26 +745,26 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
     draw_dimension(
         (panel_x, dimension_y),
         (panel_x + length, dimension_y),
-        f"L = {length:.0f} mm",
+        rf"$L$ = {length:.0f} mm",
         (panel_x + length / 2.0, -0.13 * outer_height),
     )
     draw_dimension(
         (outer_width + 0.06 * outer_width, panel_y),
         (outer_width + 0.06 * outer_width, panel_y + height),
-        f"H = {height:.0f} mm",
+        rf"$H$ = {height:.0f} mm",
         (outer_width + 0.11 * outer_width, panel_y + height / 2.0),
         rotation=90.0,
     )
     draw_dimension(
         (0.0, -0.02 * outer_height),
         (column_depth, -0.02 * outer_height),
-        f"Hc = {column_depth:.0f} mm",
+        rf"$H_c$ = {column_depth:.0f} mm",
         (column_depth / 2.0, -0.06 * outer_height),
     )
     draw_dimension(
         (outer_width + 0.17 * outer_width, 0.0),
         (outer_width + 0.17 * outer_width, beam_depth),
-        f"Hb = {beam_depth:.0f} mm",
+        rf"$H_b$ = {beam_depth:.0f} mm",
         (outer_width + 0.23 * outer_width, beam_depth / 2.0),
         rotation=90.0,
     )
@@ -671,7 +772,7 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
     ax.text(
         panel_x + length / 2.0,
         -0.19 * outer_height,
-        f"n_sb = {derived['n_sb']}  |  s_sb = {case['s_sb']:.1f} mm",
+        rf"$n_{{sb}}$ = {derived['n_sb']}  |  $s_{{sb}}$ = {case['s_sb']:.1f} mm",
         ha="center",
         fontsize=10,
         color="black",
@@ -679,7 +780,7 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
     ax.text(
         outer_width + 0.08 * outer_width,
         panel_y + height / 2.0 - 0.13 * outer_height,
-        f"n_sc = {derived['n_sc']}  |  s_sc = {case['s_sc']:.1f} mm",
+        rf"$n_{{sc}}$ = {derived['n_sc']}  |  $s_{{sc}}$ = {case['s_sc']:.1f} mm",
         va="center",
         fontsize=10,
         color="black",
@@ -711,18 +812,7 @@ def create_force_displacement_figure(force_disp: np.ndarray) -> Any:
 
 def format_prediction_table(prediction_row: Mapping[str, Any]) -> pd.DataFrame:
     ensure_pandas_available()
-    ordered_columns = [
-        "alpha_cluster0",
-        "alpha_cluster1",
-        "alpha_lda_score",
-        "alpha_cluster",
-        "alpha",
-        "E_0",
-        "sigma_eps0",
-        "n_sb",
-        "n_sc",
-        "N_tot",
-    ]
+    ordered_columns = ["alpha", "E_0", "sigma_eps0"]
     return pd.DataFrame(
         [(LABELS.get(column, column), prediction_row[column]) for column in ordered_columns],
         columns=["Parameter", "Value"],
@@ -736,6 +826,22 @@ def format_case_table(case: Mapping[str, Any]) -> pd.DataFrame:
 
 def get_label(name: str) -> str:
     return LABELS.get(name, name.replace("_", " "))
+
+
+def get_label_html(name: str, include_unit: bool = False) -> str:
+    label = DISPLAY_LABELS_HTML.get(name, name)
+    unit = DISPLAY_UNITS.get(name, "")
+    if include_unit and unit and unit != "-":
+        return f"{label} [{unit}]"
+    return label
+
+
+def get_label_math(name: str, include_unit: bool = False) -> str:
+    label = DISPLAY_LABELS_MATH.get(name, name)
+    unit = DISPLAY_UNITS.get(name, "")
+    if include_unit and unit and unit != "-":
+        return f"{label} [{unit}]"
+    return label
 
 
 def create_heatmap_figure(
@@ -775,9 +881,9 @@ def create_heatmap_figure(
     ax.set_yticks(y_ticks)
     ax.set_yticklabels([f"{y_values[i]:.0f}" if abs(y_values[i] - round(y_values[i])) < 1e-6 else f"{y_values[i]:.1f}" for i in y_ticks])
 
-    ax.set_xlabel(get_label(x_column))
-    ax.set_ylabel(get_label(y_column))
-    ax.set_title(get_label(value_column))
+    ax.set_xlabel(get_label_math(x_column))
+    ax.set_ylabel(get_label_math(y_column))
+    ax.set_title(get_label_math(value_column))
 
     if highlight_row is not None:
         highlight_x = float(highlight_row[x_column])
@@ -787,7 +893,7 @@ def create_heatmap_figure(
         ax.scatter(x_pos, y_pos, s=120, facecolors="none", edgecolors="red", linewidths=2)
 
     cbar = plt.colorbar(image, ax=ax)
-    cbar.set_label(get_label(value_column))
+    cbar.set_label(get_label_math(value_column))
     fig.tight_layout()
     return fig
 
@@ -815,7 +921,7 @@ def run_single_pushover(case_values: Mapping[str, Any], prediction_row: Mapping[
             f"The OpenSees run requires the missing Python package '{exc.name}'."
         ) from exc
     except Exception as exc:
-        raise RuntimeError(f"Single model execution failed: {exc}") from exc
+        raise RuntimeError(f"Single macro-model execution failed: {exc}") from exc
 
     force_disp_array = np.asarray(force_disp, dtype=float)
     summary_df = pd.DataFrame(
