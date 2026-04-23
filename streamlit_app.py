@@ -7,6 +7,7 @@ import streamlit as st
 try:
     from biella_model_core import (
         FEATURE_COLUMNS,
+        PARAMETER_GROUPS,
         PARAMETER_SPECS,
         build_constitutive_law_points,
         build_project_grid,
@@ -27,6 +28,7 @@ try:
 except ModuleNotFoundError:
     from GUI.biella_model_core import (
         FEATURE_COLUMNS,
+        PARAMETER_GROUPS,
         PARAMETER_SPECS,
         build_constitutive_law_points,
         build_project_grid,
@@ -63,12 +65,61 @@ def inject_styles() -> None:
             font-weight: 600;
             color: #1b1b1b;
             margin: 0.45rem 0 0.15rem 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .parameter-label .label-text {
+            flex: 1;
         }
 
         .parameter-label .unit {
             color: #5d6670;
             font-weight: 500;
             margin-left: 0.2rem;
+        }
+
+        .parameter-help {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.1rem;
+            height: 1.1rem;
+            border-radius: 999px;
+            background: #dde7ef;
+            color: #415261;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: help;
+            flex-shrink: 0;
+        }
+
+        .parameter-help .tooltip {
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            position: absolute;
+            right: 1.4rem;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 14rem;
+            background: #22313f;
+            color: #ffffff;
+            padding: 0.55rem 0.65rem;
+            border-radius: 0.55rem;
+            font-size: 0.78rem;
+            line-height: 1.35;
+            z-index: 50;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+            text-align: left;
+        }
+
+        .parameter-help:hover .tooltip {
+            visibility: visible;
+            opacity: 1;
         }
 
         .macro-table {
@@ -190,48 +241,65 @@ def render_parameter_controls() -> None:
     if st.sidebar.button("Reset parameters", use_container_width=True):
         reset_parameters()
 
-    for name in FEATURE_COLUMNS:
-        spec = PARAMETER_SPECS[name]
-        slider_key, input_key = widget_keys(name)
-        st.session_state[slider_key] = st.session_state[name]
-        st.session_state[input_key] = st.session_state[name]
+    for section_name, parameter_names in PARAMETER_GROUPS.items():
+        with st.sidebar.expander(section_name, expanded=True):
+            for name in parameter_names:
+                spec = PARAMETER_SPECS[name]
+                slider_key, input_key = widget_keys(name)
+                st.session_state[slider_key] = st.session_state[name]
+                st.session_state[input_key] = st.session_state[name]
 
-        st.sidebar.markdown(
-            f"<div class='parameter-label'>{get_label_html(name, include_unit=True)}</div>",
-            unsafe_allow_html=True,
-        )
-        slider_col, input_col = st.sidebar.columns((4.2, 1.8))
-        help_text = (
-            f"{spec['description']}\n"
-            f"Range: {spec['min']} to {spec['max']}\n"
-            f"Default: {spec['default']}"
-        )
-        with slider_col:
-            st.slider(
-                name,
-                min_value=float(spec["min"]),
-                max_value=float(spec["max"]),
-                step=float(spec["step"]),
-                key=slider_key,
-                format=spec["format"],
-                label_visibility="collapsed",
-                on_change=sync_from_slider,
-                args=(name,),
-                help=help_text,
-            )
-        with input_col:
-            st.number_input(
-                f"{name} input",
-                min_value=float(spec["min"]),
-                max_value=float(spec["max"]),
-                step=float(spec["step"]),
-                key=input_key,
-                format=spec["format"],
-                label_visibility="collapsed",
-                on_change=sync_from_input,
-                args=(name,),
-                help=help_text,
-            )
+                range_text = f"{spec['min']} to {spec['max']}"
+                default_text = format_parameter_value(name, spec["default"])
+                tooltip_text = (
+                    f"{spec['description']}<br>"
+                    f"Range: {range_text}<br>"
+                    f"Default: {default_text}"
+                )
+                st.markdown(
+                    (
+                        "<div class='parameter-label'>"
+                        f"<span class='label-text'>{get_label_html(name, include_unit=True)}</span>"
+                        "<span class='parameter-help'>?"
+                        f"<span class='tooltip'>{tooltip_text}</span>"
+                        "</span>"
+                        "</div>"
+                    ),
+                    unsafe_allow_html=True,
+                )
+
+                slider_col, input_col = st.columns((4.2, 1.8))
+                help_text = (
+                    f"{spec['description']}\n"
+                    f"Range: {spec['min']} to {spec['max']}\n"
+                    f"Default: {spec['default']}"
+                )
+                with slider_col:
+                    st.slider(
+                        name,
+                        min_value=float(spec["min"]),
+                        max_value=float(spec["max"]),
+                        step=float(spec["step"]),
+                        key=slider_key,
+                        format=spec["format"],
+                        label_visibility="collapsed",
+                        on_change=sync_from_slider,
+                        args=(name,),
+                        help=help_text,
+                    )
+                with input_col:
+                    st.number_input(
+                        f"{name} input",
+                        min_value=float(spec["min"]),
+                        max_value=float(spec["max"]),
+                        step=float(spec["step"]),
+                        key=input_key,
+                        format=spec["format"],
+                        label_visibility="collapsed",
+                        on_change=sync_from_input,
+                        args=(name,),
+                        help=help_text,
+                    )
 
 
 def main() -> None:
