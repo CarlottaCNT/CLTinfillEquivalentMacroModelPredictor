@@ -16,6 +16,7 @@ try:
         create_force_displacement_figure,
         create_geometry_figure,
         create_heatmap_figure,
+        create_section_figure,
         default_feature_values,
         get_label,
         get_label_html,
@@ -37,6 +38,7 @@ except ModuleNotFoundError:
         create_force_displacement_figure,
         create_geometry_figure,
         create_heatmap_figure,
+        create_section_figure,
         default_feature_values,
         get_label,
         get_label_html,
@@ -334,6 +336,17 @@ def main() -> None:
             geometry_figure = create_geometry_figure(values)
             st.pyplot(geometry_figure, use_container_width=True)
             plt.close(geometry_figure)
+
+            st.subheader("Generated sections")
+            section_col_1, section_col_2 = st.columns(2)
+            with section_col_1:
+                beam_section_figure = create_section_figure(values, "beam")
+                st.pyplot(beam_section_figure, use_container_width=True)
+                plt.close(beam_section_figure)
+            with section_col_2:
+                column_section_figure = create_section_figure(values, "column")
+                st.pyplot(column_section_figure, use_container_width=True)
+                plt.close(column_section_figure)
 
             st.subheader("Input parameters")
             render_html_table(build_input_table(values))

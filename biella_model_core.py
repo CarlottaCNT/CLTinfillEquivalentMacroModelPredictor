@@ -8,7 +8,7 @@ from typing import Any, Mapping
 
 import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Circle, Rectangle
 import numpy as np
 import pandas as pd
 
@@ -795,6 +795,161 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
 
     ax.set_xlim(-0.06 * outer_width, outer_width + 0.26 * outer_width)
     ax.set_ylim(-0.22 * outer_height, outer_height + 0.22 * outer_height)
+    ax.axis("off")
+    fig.tight_layout()
+    return fig
+
+
+def _equivalent_bar_diameter(bar_area: float) -> float:
+    if bar_area <= 0.0:
+        return 0.0
+    return float(np.sqrt((4.0 * bar_area) / np.pi))
+
+
+def _draw_section_dimensions(
+    ax: Any,
+    width: float,
+    height: float,
+    width_label: str,
+    height_label: str,
+) -> None:
+    ax.annotate(
+        "",
+        xy=(0.0, -0.12 * height),
+        xytext=(width, -0.12 * height),
+        arrowprops={"arrowstyle": "<->", "color": "gray", "lw": 1.3},
+        annotation_clip=False,
+    )
+    ax.text(width / 2.0, -0.19 * height, width_label, ha="center", va="center", fontsize=10, color="dimgray")
+    ax.annotate(
+        "",
+        xy=(1.10 * width, 0.0),
+        xytext=(1.10 * width, height),
+        arrowprops={"arrowstyle": "<->", "color": "gray", "lw": 1.3},
+        annotation_clip=False,
+    )
+    ax.text(
+        1.18 * width,
+        height / 2.0,
+        height_label,
+        ha="center",
+        va="center",
+        rotation=90.0,
+        fontsize=10,
+        color="dimgray",
+    )
+
+
+def create_section_figure(values: Mapping[str, Any], member: str) -> Any:
+    case = sanitize_case_inputs(values)
+    cover = min(30.0, 0.12 * min(case["Bc"], case["Hc"], case["Bb"], case["Hb"]))
+
+    if member == "column":
+        width = case["Bc"]
+        height = case["Hc"]
+        title = "Column section"
+        width_label = rf"$B_c$ = {width:.0f} mm"
+        height_label = rf"$H_c$ = {height:.0f} mm"
+        equivalent_bar_area = (width * height * (case["rho_c"] / 100.0)) / 4.0
+        display_radius = min(0.075 * min(width, height), max(0.022 * min(width, height), 0.16 * _equivalent_bar_diameter(equivalent_bar_area)))
+        offset = max(cover, 1.8 * display_radius)
+        bar_positions = [
+            (width / 2.0, height - offset),
+            (width - offset, height / 2.0),
+            (offset, height / 2.0),
+            (width / 2.0, offset),
+        ]
+        note_lines = [
+            rf"$\rho_c$ = {case['rho_c']:.2f}%",
+            rf"$A_{{eq}}$ = {equivalent_bar_area:.0f} mm$^2$ / bar",
+        ]
+    elif member == "beam":
+        width = case["Bb"]
+        height = case["Hb"]
+        title = "Beam section"
+        width_label = rf"$B_b$ = {width:.0f} mm"
+        height_label = rf"$H_b$ = {height:.0f} mm"
+        top_bar_area = width * height * (case["rho_t"] / 100.0)
+        bottom_bar_area = width * height * (case["rho_b"] / 100.0)
+        top_radius = min(0.075 * min(width, height), max(0.022 * min(width, height), 0.16 * _equivalent_bar_diameter(top_bar_area)))
+        bottom_radius = min(0.075 * min(width, height), max(0.022 * min(width, height), 0.16 * _equivalent_bar_diameter(bottom_bar_area)))
+        top_offset = max(cover, 1.8 * top_radius)
+        bottom_offset = max(cover, 1.8 * bottom_radius)
+        bar_positions = [
+            (width / 2.0, height - top_offset, top_radius),
+            (width / 2.0, bottom_offset, bottom_radius),
+        ]
+        note_lines = [
+            rf"$\rho_t$ = {case['rho_t']:.2f}%   \quad   $\rho_b$ = {case['rho_b']:.2f}%",
+            rf"$A_{{eq,top}}$ = {top_bar_area:.0f} mm$^2$   \quad   $A_{{eq,bot}}$ = {bottom_bar_area:.0f} mm$^2$",
+        ]
+    else:
+        raise ValueError("member must be either 'column' or 'beam'.")
+
+    fig, ax = plt.subplots(figsize=(4.8, 4.6))
+    ax.set_aspect("equal")
+
+    ax.add_patch(Rectangle((0.0, 0.0), width, height, facecolor="#d9d9d9", edgecolor="#8d8d8d", linewidth=1.8))
+    ax.add_patch(
+        Rectangle(
+            (cover, cover),
+            max(width - 2.0 * cover, 1.0),
+            max(height - 2.0 * cover, 1.0),
+            facecolor="#f3d996",
+            edgecolor="#c8aa57",
+            linewidth=1.2,
+        )
+    )
+
+    if member == "column":
+        for bar_x, bar_y in bar_positions:
+            ax.add_patch(
+                Circle(
+                    (bar_x, bar_y),
+                    display_radius,
+                    facecolor="#b22222",
+                    edgecolor="#6f1010",
+                    linewidth=1.1,
+                    zorder=5,
+                )
+            )
+    else:
+        for bar_x, bar_y, radius in bar_positions:
+            ax.add_patch(
+                Circle(
+                    (bar_x, bar_y),
+                    radius,
+                    facecolor="#b22222",
+                    edgecolor="#6f1010",
+                    linewidth=1.1,
+                    zorder=5,
+                )
+            )
+
+    _draw_section_dimensions(ax, width, height, width_label, height_label)
+
+    ax.text(
+        width / 2.0,
+        height + 0.10 * height,
+        title,
+        ha="center",
+        va="bottom",
+        fontsize=12,
+        fontweight="bold",
+        color="#1f2a33",
+    )
+    ax.text(
+        width / 2.0,
+        -0.33 * height,
+        "\n".join(note_lines),
+        ha="center",
+        va="top",
+        fontsize=10,
+        color="#333333",
+    )
+
+    ax.set_xlim(-0.12 * width, 1.30 * width)
+    ax.set_ylim(-0.45 * height, 1.22 * height)
     ax.axis("off")
     fig.tight_layout()
     return fig
