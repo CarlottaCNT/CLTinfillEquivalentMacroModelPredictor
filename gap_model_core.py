@@ -1,0 +1,251 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Mapping
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+try:
+    from biella_model_core import sanitize_case_inputs
+except ModuleNotFoundError:
+    from GUI.biella_model_core import sanitize_case_inputs
+
+
+GUI_ROOT = Path(__file__).resolve().parent
+
+GAP_FEATURE_ORDER = [
+    "L",
+    "H",
+    "Bc",
+    "Hc",
+    "t_CLT",
+    "eta",
+    "q",
+    "rho_c",
+    "rho_t",
+    "fc",
+    "fy",
+    "Hb",
+    "Bb",
+    "rho_b",
+    "s_sb",
+    "s_sc",
+]
+
+DEFAULT_DRIFT_PERCENT = np.linspace(0.0, 3.0, 151, dtype=float)
+
+GAP_MEMBER_DIRS = {
+    "beam": GUI_ROOT / "beams" / "bilinear",
+    "column": GUI_ROOT / "columns" / "bilinear",
+}
+
+GAP_TARGET_DIRS = {
+    "knee": "knee_global",
+    "m1": "m1_global",
+    "m2": "m2_global",
+}
+
+GAP_LABELS = {
+    "knee": "knee",
+    "m1": "m_1",
+    "m2": "m_2",
+}
+
+GAP_LABELS_HTML = {
+    "knee": "knee",
+    "m1": "m<sub>1</sub>",
+    "m2": "m<sub>2</sub>",
+}
+
+GAP_UNITS = {
+    "knee": "%",
+    "m1": "-/%",
+    "m2": "-/%",
+}
+
+GAP_MEMBER_TITLES = {
+    "beam": "Beam gap model",
+    "column": "Column gap model",
+}
+
+
+def _read_selected_model_name(folder: Path) -> str | None:
+    selected_file = folder / "selected_model.txt"
+    if not selected_file.exists():
+        return None
+
+    for line in selected_file.read_text(encoding="utf-8").splitlines():
+        if line.strip().startswith("selected_model"):
+            _, value = line.split("=", 1)
+            return value.strip()
+    return None
+
+
+def _resolve_gap_model_path(member: str, target: str) -> Path:
+    base_dir = GAP_MEMBER_DIRS[member]
+    target_dir = base_dir / GAP_TARGET_DIRS[target]
+    if not target_dir.exists():
+        raise FileNotFoundError(f"Gap-model directory not found: {target_dir}")
+
+    selected_model = _read_selected_model_name(target_dir)
+    if selected_model:
+        selected_dirs = sorted(target_dir.glob(f"model_*_{selected_model}"))
+        for model_dir in selected_dirs:
+            pkl_files = sorted(model_dir.glob("*.pkl"))
+            if pkl_files:
+                return pkl_files[0]
+
+    fallback_files = sorted(target_dir.rglob("*.pkl"))
+    if fallback_files:
+        return fallback_files[0]
+
+    raise FileNotFoundError(f"No .pkl files found in {target_dir}")
+
+
+def _build_gap_feature_frame(values: Mapping[str, Any]) -> pd.DataFrame:
+    case = sanitize_case_inputs(values)
+    feature_row = {
+        "L": case["L"],
+        "H": case["H"],
+        "Bc": case["Bc"],
+        "Hc": case["Hc"],
+        "t_CLT": case["t_CLT"],
+        "eta": case["eta"] / 100.0,
+        "q": case["q"],
+        "rho_c": case["rho_c"] / 100.0,
+        "rho_t": case["rho_t"] / 100.0,
+        "fc": -abs(case["fc"]),
+        "fy": case["fy"],
+        "Hb": case["Hb"],
+        "Bb": case["Bb"],
+        "rho_b": case["rho_b"] / 100.0,
+        "s_sb": case["s_sb"],
+        "s_sc": case["s_sc"],
+    }
+    return pd.DataFrame([feature_row], columns=GAP_FEATURE_ORDER)
+
+
+def get_gap_label_html(name: str, include_unit: bool = False) -> str:
+    label = GAP_LABELS_HTML.get(name, name)
+    unit = GAP_UNITS.get(name, "")
+    if include_unit and unit:
+        return f"{label} [{unit}]"
+    return label
+
+
+@lru_cache(maxsize=1)
+def load_gap_models() -> dict[str, dict[str, Any]]:
+    try:
+        import joblib
+    except ModuleNotFoundError as exc:
+        raise RuntimeError("joblib is required to load the gap-model regression models.") from exc
+
+    try:
+        import pycaret  # noqa: F401
+    except ModuleNotFoundError as exc:
+        raise RuntimeError("pycaret is required to load the exported gap-model .pkl files.") from exc
+
+    models: dict[str, dict[str, Any]] = {}
+    for member in GAP_MEMBER_DIRS:
+        models[member] = {}
+        for target in GAP_TARGET_DIRS:
+            model_path = _resolve_gap_model_path(member, target)
+            models[member][target] = joblib.load(model_path)
+    return models
+
+
+def build_gap_curve_points(
+    prediction_row: Mapping[str, Any],
+    drift_percent: np.ndarray | None = None,
+) -> pd.DataFrame:
+    drift = DEFAULT_DRIFT_PERCENT if drift_percent is None else np.asarray(drift_percent, dtype=float)
+    if drift.ndim != 1 or drift.size < 3:
+        raise ValueError("drift_percent must be a one-dimensional array with at least three values.")
+
+    drift = np.asarray(drift, dtype=float)
+    knee = float(np.clip(float(prediction_row["knee"]), float(drift[1]), float(drift[-2])))
+    m1 = float(prediction_row["m1"])
+    m2 = float(prediction_row["m2"])
+
+    hinge = np.maximum(0.0, drift - knee)
+    gap_response = m1 * drift + (m2 - m1) * hinge
+
+    return pd.DataFrame(
+        {
+            "drift_percent": drift,
+            "gap_response": gap_response,
+        }
+    )
+
+
+def predict_gap_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
+    feature_frame = _build_gap_feature_frame(values)
+    models = load_gap_models()
+
+    result: dict[str, Any] = {"features": feature_frame.copy()}
+    for member in ("beam", "column"):
+        prediction_row = {
+            "member": member,
+            "knee": float(models[member]["knee"].predict(feature_frame)[0]),
+            "m1": float(models[member]["m1"].predict(feature_frame)[0]),
+            "m2": float(models[member]["m2"].predict(feature_frame)[0]),
+        }
+        result[member] = {
+            "prediction_row": prediction_row,
+            "curve": build_gap_curve_points(prediction_row),
+        }
+
+    return result
+
+
+def create_gap_figure(curve_df: pd.DataFrame, prediction_row: Mapping[str, Any]) -> Any:
+    member = str(prediction_row.get("member", "beam"))
+    title = GAP_MEMBER_TITLES.get(member, "Gap model")
+    color = "#476c9b" if member == "beam" else "#b75d69"
+
+    drift = curve_df["drift_percent"].to_numpy(dtype=float)
+    response = curve_df["gap_response"].to_numpy(dtype=float)
+    knee = float(np.clip(float(prediction_row["knee"]), float(drift[1]), float(drift[-2])))
+    knee_value = float(prediction_row["m1"]) * knee
+
+    fig, ax = plt.subplots(figsize=(6.4, 4.3))
+    ax.plot(drift, response, color=color, linewidth=2.4, label="Predicted bilinear law")
+    ax.axvline(knee, color="#6f7378", linestyle="--", linewidth=1.3, label="knee")
+    ax.scatter([knee], [knee_value], color=color, edgecolor="white", linewidth=0.9, s=55, zorder=5)
+
+    ax.set_title(title, fontsize=12, fontweight="bold")
+    ax.set_xlabel("Drift [%]")
+    ax.set_ylabel("Gap response [-]")
+    ax.grid(True, alpha=0.22, linewidth=0.8)
+    ax.legend(frameon=False, loc="best")
+    ax.set_xlim(float(drift[0]), float(drift[-1]))
+
+    response_span = float(np.max(response) - np.min(response))
+    margin = 0.08 * response_span if response_span > 1e-9 else 0.05
+    ax.set_ylim(float(np.min(response) - margin), float(np.max(response) + margin))
+    fig.tight_layout()
+    return fig
+
+
+def build_gap_parameter_export(result: Mapping[str, Any]) -> pd.DataFrame:
+    rows = []
+    for member in ("beam", "column"):
+        row = result[member]["prediction_row"]
+        rows.append(
+            {
+                "member": member,
+                "knee": float(row["knee"]),
+                "m1": float(row["m1"]),
+                "m2": float(row["m2"]),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def build_gap_curve_export(result: Mapping[str, Any]) -> pd.DataFrame:
+    beam_curve = result["beam"]["curve"].rename(columns={"gap_response": "beam_gap_response"})
+    column_curve = result["column"]["curve"].rename(columns={"gap_response": "column_gap_response"})
+    return beam_curve.merge(column_curve, on="drift_percent", how="inner")
