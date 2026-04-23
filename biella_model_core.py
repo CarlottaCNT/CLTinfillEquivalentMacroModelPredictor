@@ -567,9 +567,43 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
         ax.plot(panel_x, screw_y, marker="o", color="#2b6ca3", markersize=2.8)
         ax.plot(panel_x + length, screw_y, marker="o", color="#2b6ca3", markersize=2.8)
 
-    ax.text(panel_x + length / 2.0, outer_height + 0.11 * outer_height, f"q = {case['q']:.1f} kN/m", ha="center")
-    ax.text(column_depth / 2.0, outer_height + 0.04 * outer_height, f"N = {derived['N']:.1f} kN", ha="center")
-    ax.text(column_depth + length + column_depth / 2.0, outer_height + 0.04 * outer_height, f"N = {derived['N']:.1f} kN", ha="center")
+    axial_arrow_y0 = outer_height + 0.08 * outer_height
+    axial_arrow_y1 = outer_height + 0.005 * outer_height
+    for arrow_x in (column_depth / 2.0, column_depth + length + column_depth / 2.0):
+        ax.annotate(
+            "",
+            xy=(arrow_x, axial_arrow_y1),
+            xytext=(arrow_x, axial_arrow_y0),
+            arrowprops={"arrowstyle": "-|>", "lw": 1.8, "color": "firebrick"},
+        )
+        ax.text(
+            arrow_x,
+            outer_height + 0.11 * outer_height,
+            f"N = {derived['N']:.1f} kN",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            color="firebrick",
+        )
+
+    distributed_arrows = max(4, min(18, int(length / 250.0)))
+    for index in range(distributed_arrows):
+        arrow_x = panel_x + (index + 0.5) * length / distributed_arrows
+        ax.annotate(
+            "",
+            xy=(arrow_x, outer_height),
+            xytext=(arrow_x, outer_height + 0.07 * outer_height),
+            arrowprops={"arrowstyle": "-|>", "lw": 1.3, "color": "darkslategray"},
+        )
+    ax.text(
+        panel_x + length / 2.0,
+        outer_height + 0.15 * outer_height,
+        f"q = {case['q']:.1f} kN/m",
+        ha="center",
+        va="bottom",
+        fontsize=10,
+        color="darkslategray",
+    )
 
     ax.text(panel_x + length / 2.0, -0.12 * outer_height, f"L = {length:.0f} mm", ha="center")
     ax.text(outer_width + 0.08 * outer_width, panel_y + height / 2.0, f"H = {height:.0f} mm", va="center")
@@ -577,7 +611,7 @@ def create_geometry_figure(values: Mapping[str, Any]) -> Any:
     ax.text(outer_width + 0.08 * outer_width, panel_y + height / 2.0 - 0.12 * outer_height, f"n_sc = {derived['n_sc']}  |  s_sc = {case['s_sc']:.1f} mm", va="center")
 
     ax.set_xlim(-0.05 * outer_width, outer_width + 0.22 * outer_width)
-    ax.set_ylim(-0.22 * outer_height, outer_height + 0.18 * outer_height)
+    ax.set_ylim(-0.22 * outer_height, outer_height + 0.20 * outer_height)
     ax.axis("off")
     fig.tight_layout()
     return fig
