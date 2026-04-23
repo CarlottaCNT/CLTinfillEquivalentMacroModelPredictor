@@ -10,3 +10,4 @@ Notes:
 - The constitutive law is predicted from the same 16 input variables used by `optimize_biella_case.py`.
 - The `Singolo Modello` tab uses `biella_evaluator_opensees.py`, so `openseespy`, `opsvis`, and related dependencies must be available.
 - Streamlit Community Cloud reads `requirements.txt`, so this repository includes that filename both in the root and inside `GUI`.
+- For Streamlit Community Cloud, deploy with Python `3.11` in Advanced settings. The PyCaret and CatBoost stack is not reliable on newer default Python versions such as `3.14`.
