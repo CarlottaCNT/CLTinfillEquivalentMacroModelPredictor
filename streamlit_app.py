@@ -27,6 +27,14 @@ try:
         run_single_pushover,
         sanitize_case_inputs,
     )
+    from gap_model_core import (
+        build_gap_curve_export,
+        build_gap_parameter_export,
+        create_gap_figure,
+        get_gap_label_html,
+        load_gap_models,
+        predict_gap_parameters,
+    )
 except ModuleNotFoundError:
     from GUI.biella_model_core import (
         FEATURE_COLUMNS,
@@ -47,6 +55,14 @@ except ModuleNotFoundError:
         predict_biella_parameters,
         run_single_pushover,
         sanitize_case_inputs,
+    )
+    from GUI.gap_model_core import (
+        build_gap_curve_export,
+        build_gap_parameter_export,
+        create_gap_figure,
+        get_gap_label_html,
+        load_gap_models,
+        predict_gap_parameters,
     )
 
 
@@ -200,6 +216,11 @@ def load_default_models() -> object:
     return load_ml_models()
 
 
+@st.cache_resource(show_spinner=False)
+def load_default_gap_models() -> object:
+    return load_gap_models()
+
+
 def format_parameter_value(name: str, value: float) -> str:
     spec = PARAMETER_SPECS.get(name)
     if spec is not None:
@@ -235,6 +256,16 @@ def build_macro_model_table(prediction_row: dict[str, float]) -> pd.DataFrame:
                 "Parameter": get_label_html("sigma_eps0"),
                 "Value": f"{float(prediction_row['sigma_eps0']):.4f}",
             },
+        ]
+    )
+
+
+def build_gap_parameter_table(prediction_row: dict[str, float]) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {"Parameter": get_gap_label_html("knee", include_unit=True), "Value": f"{float(prediction_row['knee']):.4f}"},
+            {"Parameter": get_gap_label_html("m1", include_unit=True), "Value": f"{float(prediction_row['m1']):.4f}"},
+            {"Parameter": get_gap_label_html("m2", include_unit=True), "Value": f"{float(prediction_row['m2']):.4f}"},
         ]
     )
 
@@ -455,6 +486,8 @@ def main() -> None:
     prediction_result = None
     constitutive_curve = None
     load_error = None
+    gap_prediction_result = None
+    gap_load_error = None
 
     try:
         load_default_models()
@@ -463,10 +496,16 @@ def main() -> None:
     except Exception as exc:
         load_error = str(exc)
 
+    try:
+        load_default_gap_models()
+        gap_prediction_result = predict_gap_parameters(values)
+    except Exception as exc:
+        gap_load_error = str(exc)
+
     st.title("Equivalent Macro-model Predictor")
 
-    tab_macro_model, tab_single_model, tab_heatmaps = st.tabs(
-        ["Macro-model", "Single model", "Design heatmaps"]
+    tab_macro_model, tab_gap_model, tab_single_model, tab_heatmaps = st.tabs(
+        ["Macro-model", "Gap model", "Single model", "Design heatmaps"]
     )
 
     with tab_macro_model:
@@ -528,6 +567,49 @@ def main() -> None:
                     use_container_width=True,
                 )
 
+    with tab_gap_model:
+        st.subheader("Gap model")
+        st.caption("This section predicts the bilinear gap model for the beam and the column.")
+
+        if gap_prediction_result is None:
+            st.error(gap_load_error or "The gap-model prediction is not available.")
+        else:
+            beam_col, column_col = st.columns(2, gap="large")
+
+            with beam_col:
+                beam_gap_figure = create_gap_figure(
+                    gap_prediction_result["beam"]["curve"],
+                    gap_prediction_result["beam"]["prediction_row"],
+                )
+                st.pyplot(beam_gap_figure, use_container_width=True)
+                plt.close(beam_gap_figure)
+                render_html_table(build_gap_parameter_table(gap_prediction_result["beam"]["prediction_row"]))
+
+            with column_col:
+                column_gap_figure = create_gap_figure(
+                    gap_prediction_result["column"]["curve"],
+                    gap_prediction_result["column"]["prediction_row"],
+                )
+                st.pyplot(column_gap_figure, use_container_width=True)
+                plt.close(column_gap_figure)
+                render_html_table(build_gap_parameter_table(gap_prediction_result["column"]["prediction_row"]))
+
+            gap_download_left, gap_download_right = st.columns(2)
+            gap_download_left.download_button(
+                "Download gap parameters",
+                data=build_gap_parameter_export(gap_prediction_result).to_csv(index=False).encode("utf-8"),
+                file_name="gap_model_parameters.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+            gap_download_right.download_button(
+                "Download gap curves",
+                data=build_gap_curve_export(gap_prediction_result).to_csv(index=False).encode("utf-8"),
+                file_name="gap_model_curves.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+
     with tab_single_model:
         st.subheader("Single model execution")
         st.caption(
@@ -546,7 +628,9 @@ def main() -> None:
                         st.error(str(exc))
                     else:
                         curve_figure = create_force_displacement_figure(single_model_result["force_disp"])
-                        st.pyplot(curve_figure, use_container_width=True)
+                        plot_left, plot_center, plot_right = st.columns((0.18, 0.64, 0.18))
+                        with plot_center:
+                            st.pyplot(curve_figure, use_container_width=True)
                         plt.close(curve_figure)
 
                         lower_left, lower_right = st.columns((1.0, 1.0))

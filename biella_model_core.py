@@ -602,7 +602,7 @@ def build_constitutive_law_points(prediction_row: Mapping[str, Any]) -> pd.DataF
 
 
 def create_constitutive_law_figure(curve_df: pd.DataFrame) -> Any:
-    fig, ax = plt.subplots(figsize=(7.0, 4.8))
+    fig, ax = plt.subplots(figsize=(5.6, 3.8))
     ax.plot(curve_df["Displacement"], curve_df["Force"], color="darkred", linewidth=2.0)
     ax.scatter(curve_df["Displacement"], curve_df["Force"], color="darkslategray", zorder=3)
 
