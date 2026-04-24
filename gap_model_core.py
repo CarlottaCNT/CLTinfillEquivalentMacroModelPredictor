@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
+import os
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -15,6 +16,7 @@ except ModuleNotFoundError:
 
 
 GUI_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = GUI_ROOT.parent
 
 GAP_FEATURE_ORDER = [
     "L",
@@ -37,16 +39,16 @@ GAP_FEATURE_ORDER = [
 
 DEFAULT_DRIFT_PERCENT = np.linspace(0.0, 3.0, 151, dtype=float)
 
-GAP_DIRECT_MODEL_PATHS = {
+GAP_DIRECT_MODEL_FILENAMES = {
     "beam": {
-        "knee": GUI_ROOT / "beams_bil_knee_CatBoostRegressor_untuned.pkl",
-        "m1": GUI_ROOT / "beams_bil_m1_CatBoostRegressor_untuned.pkl",
-        "m2": GUI_ROOT / "beams_bil_m2_ExtraTreesRegressor_untuned.pkl",
+        "knee": "beams_bil_knee_CatBoostRegressor_untuned.pkl",
+        "m1": "beams_bil_m1_CatBoostRegressor_untuned.pkl",
+        "m2": "beams_bil_m2_ExtraTreesRegressor_untuned.pkl",
     },
     "column": {
-        "knee": GUI_ROOT / "columns_bil_knee_CatBoostRegressor_untuned.pkl",
-        "m1": GUI_ROOT / "columns_bil_m1_CatBoostRegressor_untuned.pkl",
-        "m2": GUI_ROOT / "columns_bil_m2_ExtraTreesRegressor_untuned.pkl",
+        "knee": "columns_bil_knee_CatBoostRegressor_untuned.pkl",
+        "m1": "columns_bil_m1_CatBoostRegressor_untuned.pkl",
+        "m2": "columns_bil_m2_ExtraTreesRegressor_untuned.pkl",
     },
 }
 
@@ -85,6 +87,41 @@ GAP_MEMBER_TITLES = {
 }
 
 
+def _candidate_search_roots() -> list[Path]:
+    cwd = Path.cwd().resolve()
+    roots = [
+        GUI_ROOT,
+        PROJECT_ROOT,
+        cwd,
+        cwd / "GUI",
+        PROJECT_ROOT / "GUI",
+        PROJECT_ROOT / "GAP" / "PLOT" / "predictive_gap_pycaret_qb_compare_nogroups",
+        cwd / "GAP" / "PLOT" / "predictive_gap_pycaret_qb_compare_nogroups",
+    ]
+
+    unique_roots: list[Path] = []
+    seen: set[str] = set()
+    for root in roots:
+        key = os.path.normcase(str(root))
+        if key not in seen:
+            seen.add(key)
+            unique_roots.append(root)
+    return unique_roots
+
+
+def _find_direct_gap_model_path(member: str, target: str) -> Path | None:
+    file_name = GAP_DIRECT_MODEL_FILENAMES[member][target]
+    for root in _candidate_search_roots():
+        direct_candidate = root / file_name
+        if direct_candidate.exists():
+            return direct_candidate
+
+        recursive_candidates = sorted(root.rglob(file_name))
+        if recursive_candidates:
+            return recursive_candidates[0]
+    return None
+
+
 def _read_selected_model_name(folder: Path) -> str | None:
     selected_file = folder / "selected_model.txt"
     if not selected_file.exists():
@@ -98,28 +135,45 @@ def _read_selected_model_name(folder: Path) -> str | None:
 
 
 def _resolve_gap_model_path(member: str, target: str) -> Path:
-    direct_model_path = GAP_DIRECT_MODEL_PATHS.get(member, {}).get(target)
-    if direct_model_path is not None and direct_model_path.exists():
+    direct_model_path = _find_direct_gap_model_path(member, target)
+    if direct_model_path is not None:
         return direct_model_path
 
-    base_dir = GAP_MEMBER_DIRS[member]
-    target_dir = base_dir / GAP_TARGET_DIRS[target]
-    if not target_dir.exists():
-        raise FileNotFoundError(f"Gap-model directory not found: {target_dir}")
+    target_dirs: list[Path] = []
+    for root in _candidate_search_roots():
+        target_dirs.extend(
+            [
+                root / member / "bilinear" / GAP_TARGET_DIRS[target],
+                root / f"{member}s" / "bilinear" / GAP_TARGET_DIRS[target],
+            ]
+        )
 
-    selected_model = _read_selected_model_name(target_dir)
-    if selected_model:
-        selected_dirs = sorted(target_dir.glob(f"model_*_{selected_model}"))
-        for model_dir in selected_dirs:
-            pkl_files = sorted(model_dir.glob("*.pkl"))
-            if pkl_files:
-                return pkl_files[0]
+    seen_dirs: set[str] = set()
+    for target_dir in target_dirs:
+        key = os.path.normcase(str(target_dir))
+        if key in seen_dirs:
+            continue
+        seen_dirs.add(key)
 
-    fallback_files = sorted(target_dir.rglob("*.pkl"))
-    if fallback_files:
-        return fallback_files[0]
+        if not target_dir.exists():
+            continue
 
-    raise FileNotFoundError(f"No .pkl files found in {target_dir}")
+        selected_model = _read_selected_model_name(target_dir)
+        if selected_model:
+            selected_dirs = sorted(target_dir.glob(f"model_*_{selected_model}"))
+            for model_dir in selected_dirs:
+                pkl_files = sorted(model_dir.glob("*.pkl"))
+                if pkl_files:
+                    return pkl_files[0]
+
+        fallback_files = sorted(target_dir.rglob("*.pkl"))
+        if fallback_files:
+            return fallback_files[0]
+
+    searched = ", ".join(str(path) for path in _candidate_search_roots())
+    raise FileNotFoundError(
+        f"Unable to locate the gap-model file for {member}/{target}. Search roots: {searched}"
+    )
 
 
 def _build_gap_feature_frame(values: Mapping[str, Any]) -> pd.DataFrame:
