@@ -1,7 +1,0 @@
-n_total    = 5077
-n_train    = 4062
-n_test     = 1015
-R2_train   = 0.841452
-R2_test    = 0.612203
-RMSE_train = 7.516282e-02
-RMSE_test  = 1.152082e-01

@@ -1,6 +1,0 @@
-parameter,value
-loss_function,RMSE
-border_count,254
-verbose,False
-task_type,CPU
-random_state,42
