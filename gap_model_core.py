@@ -37,6 +37,19 @@ GAP_FEATURE_ORDER = [
 
 DEFAULT_DRIFT_PERCENT = np.linspace(0.0, 3.0, 151, dtype=float)
 
+GAP_DIRECT_MODEL_PATHS = {
+    "beam": {
+        "knee": GUI_ROOT / "beams_bil_knee_CatBoostRegressor_untuned.pkl",
+        "m1": GUI_ROOT / "beams_bil_m1_CatBoostRegressor_untuned.pkl",
+        "m2": GUI_ROOT / "beams_bil_m2_ExtraTreesRegressor_untuned.pkl",
+    },
+    "column": {
+        "knee": GUI_ROOT / "columns_bil_knee_CatBoostRegressor_untuned.pkl",
+        "m1": GUI_ROOT / "columns_bil_m1_CatBoostRegressor_untuned.pkl",
+        "m2": GUI_ROOT / "columns_bil_m2_ExtraTreesRegressor_untuned.pkl",
+    },
+}
+
 GAP_MEMBER_DIRS = {
     "beam": GUI_ROOT / "beams" / "bilinear",
     "column": GUI_ROOT / "columns" / "bilinear",
@@ -85,6 +98,10 @@ def _read_selected_model_name(folder: Path) -> str | None:
 
 
 def _resolve_gap_model_path(member: str, target: str) -> Path:
+    direct_model_path = GAP_DIRECT_MODEL_PATHS.get(member, {}).get(target)
+    if direct_model_path is not None and direct_model_path.exists():
+        return direct_model_path
+
     base_dir = GAP_MEMBER_DIRS[member]
     target_dir = base_dir / GAP_TARGET_DIRS[target]
     if not target_dir.exists():
