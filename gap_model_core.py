@@ -81,8 +81,8 @@ GAP_LABELS_HTML = {
 
 GAP_UNITS = {
     "knee": "%",
-    "m1": "-/%",
-    "m2": "-/%",
+    "m1": "mm/%",
+    "m2": "mm/%",
 }
 
 GAP_MEMBER_TITLES = {
@@ -249,37 +249,61 @@ def build_gap_curve_points(
     prediction_row: Mapping[str, Any],
     drift_percent: np.ndarray | None = None,
 ) -> pd.DataFrame:
+    """Reconstruct the bilinear law in normalized and physical units.
+
+    The predictive models return the normalized gap used during training.
+    Beam gaps were normalized by the frame span L, while column gaps were
+    normalized by the frame height H. Therefore the physical gap is obtained
+    by multiplying the normalized response by the corresponding reference
+    length in millimetres.
+    """
     drift = DEFAULT_DRIFT_PERCENT if drift_percent is None else np.asarray(drift_percent, dtype=float)
     if drift.ndim != 1 or drift.size < 3:
         raise ValueError("drift_percent must be a one-dimensional array with at least three values.")
 
     drift = np.asarray(drift, dtype=float)
     knee = float(np.clip(float(prediction_row["knee"]), float(drift[1]), float(drift[-2])))
-    m1 = float(prediction_row["m1"])
-    m2 = float(prediction_row["m2"])
+    m1_normalized = float(prediction_row["m1"])
+    m2_normalized = float(prediction_row["m2"])
+    reference_length_mm = float(prediction_row["reference_length_mm"])
 
     hinge = np.maximum(0.0, drift - knee)
-    gap_response = m1 * drift + (m2 - m1) * hinge
+    gap_normalized = m1_normalized * drift + (m2_normalized - m1_normalized) * hinge
+    gap_mm = gap_normalized * reference_length_mm
 
     return pd.DataFrame(
         {
             "drift_percent": drift,
-            "gap_response": gap_response,
+            "gap_response_normalized": gap_normalized,
+            "gap_response_mm": gap_mm,
         }
     )
-
 
 def predict_gap_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
     feature_frame = _build_gap_feature_frame(values)
     models = load_gap_models()
+    case = sanitize_case_inputs(values)
 
     result: dict[str, Any] = {"features": feature_frame.copy()}
     for member in ("beam", "column"):
+        reference_length_name = "L" if member == "beam" else "H"
+        reference_length_mm = float(case[reference_length_name])
+        m1_normalized = float(_predict_gap_bundle(models[member]["m1"], feature_frame)[0])
+        m2_normalized = float(_predict_gap_bundle(models[member]["m2"], feature_frame)[0])
+
         prediction_row = {
             "member": member,
             "knee": float(_predict_gap_bundle(models[member]["knee"], feature_frame)[0]),
-            "m1": float(_predict_gap_bundle(models[member]["m1"], feature_frame)[0]),
-            "m2": float(_predict_gap_bundle(models[member]["m2"], feature_frame)[0]),
+            # Original model outputs, retained for compatibility and auditing.
+            "m1": m1_normalized,
+            "m2": m2_normalized,
+            "m1_normalized_per_percent": m1_normalized,
+            "m2_normalized_per_percent": m2_normalized,
+            # Physical outputs used by the GUI.
+            "m1_mm_per_percent": m1_normalized * reference_length_mm,
+            "m2_mm_per_percent": m2_normalized * reference_length_mm,
+            "reference_length_mm": reference_length_mm,
+            "reference_length_name": reference_length_name,
         }
         result[member] = {
             "prediction_row": prediction_row,
@@ -288,35 +312,35 @@ def predict_gap_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
 
     return result
 
-
 def create_gap_figure(curve_df: pd.DataFrame, prediction_row: Mapping[str, Any]) -> Any:
     member = str(prediction_row.get("member", "beam"))
     title = GAP_MEMBER_TITLES.get(member, "Gap model")
     color = "#476c9b" if member == "beam" else "#b75d69"
 
     drift = curve_df["drift_percent"].to_numpy(dtype=float)
-    response = curve_df["gap_response"].to_numpy(dtype=float)
+    response_mm = curve_df["gap_response_mm"].to_numpy(dtype=float)
     knee = float(np.clip(float(prediction_row["knee"]), float(drift[1]), float(drift[-2])))
-    knee_value = float(prediction_row["m1"]) * knee
+    knee_value_mm = float(prediction_row["m1_mm_per_percent"]) * knee
+    reference_name = str(prediction_row["reference_length_name"])
+    reference_length_mm = float(prediction_row["reference_length_mm"])
 
     fig, ax = plt.subplots(figsize=(6.4, 4.3))
-    ax.plot(drift, response, color=color, linewidth=2.4, label="Predicted bilinear law")
+    ax.plot(drift, response_mm, color=color, linewidth=2.4, label="Predicted bilinear law")
     ax.axvline(knee, color="#6f7378", linestyle="--", linewidth=1.3, label="knee")
-    ax.scatter([knee], [knee_value], color=color, edgecolor="white", linewidth=0.9, s=55, zorder=5)
+    ax.scatter([knee], [knee_value_mm], color=color, edgecolor="white", linewidth=0.9, s=55, zorder=5)
 
-    ax.set_title(title, fontsize=12, fontweight="bold")
+    ax.set_title(f"{title}  |  reference: {reference_name} = {reference_length_mm:.0f} mm", fontsize=11, fontweight="bold")
     ax.set_xlabel("Drift [%]")
-    ax.set_ylabel("Gap response [-]")
+    ax.set_ylabel("Gap [mm]")
     ax.grid(True, alpha=0.22, linewidth=0.8)
     ax.legend(frameon=False, loc="best")
     ax.set_xlim(float(drift[0]), float(drift[-1]))
 
-    response_span = float(np.max(response) - np.min(response))
-    margin = 0.08 * response_span if response_span > 1e-9 else 0.05
-    ax.set_ylim(float(np.min(response) - margin), float(np.max(response) + margin))
+    response_span = float(np.max(response_mm) - np.min(response_mm))
+    margin = 0.08 * response_span if response_span > 1e-9 else 0.5
+    ax.set_ylim(float(np.min(response_mm) - margin), float(np.max(response_mm) + margin))
     fig.tight_layout()
     return fig
-
 
 def build_gap_parameter_export(result: Mapping[str, Any]) -> pd.DataFrame:
     rows = []
@@ -325,15 +349,29 @@ def build_gap_parameter_export(result: Mapping[str, Any]) -> pd.DataFrame:
         rows.append(
             {
                 "member": member,
-                "knee": float(row["knee"]),
-                "m1": float(row["m1"]),
-                "m2": float(row["m2"]),
+                "knee_percent": float(row["knee"]),
+                "m1_normalized_per_percent": float(row["m1_normalized_per_percent"]),
+                "m2_normalized_per_percent": float(row["m2_normalized_per_percent"]),
+                "m1_mm_per_percent": float(row["m1_mm_per_percent"]),
+                "m2_mm_per_percent": float(row["m2_mm_per_percent"]),
+                "reference_length_name": str(row["reference_length_name"]),
+                "reference_length_mm": float(row["reference_length_mm"]),
             }
         )
     return pd.DataFrame(rows)
 
 
 def build_gap_curve_export(result: Mapping[str, Any]) -> pd.DataFrame:
-    beam_curve = result["beam"]["curve"].rename(columns={"gap_response": "beam_gap_response"})
-    column_curve = result["column"]["curve"].rename(columns={"gap_response": "column_gap_response"})
+    beam_curve = result["beam"]["curve"].rename(
+        columns={
+            "gap_response_normalized": "beam_gap_normalized",
+            "gap_response_mm": "beam_gap_mm",
+        }
+    )
+    column_curve = result["column"]["curve"].rename(
+        columns={
+            "gap_response_normalized": "column_gap_normalized",
+            "gap_response_mm": "column_gap_mm",
+        }
+    )
     return beam_curve.merge(column_curve, on="drift_percent", how="inner")
