@@ -66,7 +66,7 @@ except ModuleNotFoundError:
     )
 
 
-UI_VERSION = "3.0 CLT PANEL EDITION"
+UI_VERSION = "4.0 CLT PANEL EDITION"
 
 
 st.set_page_config(
@@ -150,6 +150,38 @@ def inject_styles() -> None:
             background: rgba(255, 255, 255, 0.96) !important;
             color: var(--ink) !important;
             border-radius: 8px !important;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stSelectbox"] label p {
+            color: #ffffff !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.01em;
+        }
+
+        [data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+            min-height: 3rem;
+            background: linear-gradient(110deg, rgba(0, 168, 168, 0.72), rgba(23, 107, 135, 0.88)) !important;
+            border: 1px solid rgba(123, 237, 222, 0.90) !important;
+            border-radius: 11px !important;
+            box-shadow: 0 8px 18px rgba(5, 28, 43, 0.22);
+        }
+
+        [data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] span,
+        [data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] svg {
+            color: #ffffff !important;
+            fill: #ffffff !important;
+            font-weight: 750 !important;
+        }
+
+        div[data-baseweb="popover"] ul {
+            background: #f8fcfd !important;
+            border: 1px solid #b8cfd9;
+            box-shadow: 0 16px 34px rgba(16, 42, 67, 0.20);
+        }
+
+        div[data-baseweb="popover"] li,
+        div[data-baseweb="popover"] li span {
+            color: var(--ink) !important;
         }
 
         .app-hero {
@@ -434,6 +466,70 @@ def inject_styles() -> None:
 
         .macro-table tr:hover td { background: #f7fbfd; }
 
+        .prediction-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1rem;
+            width: 100%;
+            margin: 0.2rem 0 1rem 0;
+        }
+
+        .prediction-card {
+            position: relative;
+            overflow: hidden;
+            min-height: 9.2rem;
+            padding: 1.15rem 1.25rem 1.05rem 1.25rem;
+            border: 1px solid rgba(169, 199, 212, 0.92);
+            border-radius: 16px;
+            background: linear-gradient(145deg, rgba(250, 253, 254, 0.98), rgba(230, 244, 248, 0.98));
+            box-shadow: 0 10px 25px rgba(26, 63, 86, 0.11);
+        }
+
+        .prediction-card::before {
+            content: "";
+            position: absolute;
+            inset: 0 0 auto 0;
+            height: 0.34rem;
+            background: linear-gradient(90deg, var(--blue), var(--cyan));
+        }
+
+        .prediction-card:nth-child(2)::before {
+            background: linear-gradient(90deg, var(--cyan), #27b99d);
+        }
+
+        .prediction-card:nth-child(3)::before {
+            background: linear-gradient(90deg, var(--orange), var(--coral));
+        }
+
+        .prediction-symbol {
+            color: var(--navy);
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 1.18rem;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        .prediction-name {
+            margin-top: 0.18rem;
+            color: var(--muted);
+            font-size: 0.86rem;
+            font-weight: 650;
+        }
+
+        .prediction-value {
+            margin-top: 0.78rem;
+            color: var(--blue);
+            font-size: clamp(1.55rem, 2.4vw, 2.25rem);
+            font-weight: 850;
+            letter-spacing: -0.035em;
+            line-height: 1.05;
+            font-variant-numeric: tabular-nums;
+            overflow-wrap: anywhere;
+        }
+
+        .prediction-card:nth-child(2) .prediction-value { color: #087e7f; }
+        .prediction-card:nth-child(3) .prediction-value { color: #c96b09; }
+
         .macro-table td:last-child,
         .macro-table th:last-child {
             text-align: right;
@@ -477,6 +573,8 @@ def inject_styles() -> None:
             .app-hero { padding: 1.15rem; }
             .app-title { font-size: 1.8rem; }
             .block-container { padding-left: 1rem; padding-right: 1rem; }
+            .prediction-grid { grid-template-columns: 1fr; }
+            .prediction-card { min-height: auto; }
         }
         </style>
         """,
@@ -588,9 +686,17 @@ def style_figure_for_dashboard(fig):
     return fig
 
 
-def show_figure(fig) -> None:
+def show_figure(fig, *, figsize: tuple[float, float] | None = None) -> None:
+    """Render figures on a fixed canvas so paired dashboard panels have identical heights."""
     style_figure_for_dashboard(fig)
-    st.pyplot(fig, use_container_width=True)
+    if figsize is not None:
+        fig.set_size_inches(*figsize, forward=True)
+    st.pyplot(
+        fig,
+        use_container_width=True,
+        bbox_inches=None,
+        dpi=160,
+    )
     plt.close(fig)
 
 
@@ -623,6 +729,35 @@ def build_macro_model_table(prediction_row: dict[str, float]) -> pd.DataFrame:
                 "Value": f"{float(prediction_row['sigma_eps0']):.4f}",
             },
         ]
+    )
+
+
+def render_macro_parameter_cards(prediction_row: dict[str, float]) -> None:
+    """Show the three macro-model outputs in one full-width row."""
+    alpha = float(prediction_row["alpha"])
+    e_0 = float(prediction_row["E_0"])
+    sigma_eps0 = float(prediction_row["sigma_eps0"])
+    st.markdown(
+        f"""
+        <div class="prediction-grid">
+            <div class="prediction-card">
+                <div class="prediction-symbol">&alpha;</div>
+                <div class="prediction-name">Hardening ratio</div>
+                <div class="prediction-value">{alpha:,.4f}</div>
+            </div>
+            <div class="prediction-card">
+                <div class="prediction-symbol">E<sub>0</sub></div>
+                <div class="prediction-name">Initial stiffness</div>
+                <div class="prediction-value">{e_0:,.4f}</div>
+            </div>
+            <div class="prediction-card">
+                <div class="prediction-symbol">&sigma;<sub>&epsilon;0</sub></div>
+                <div class="prediction-name">Reference stress</div>
+                <div class="prediction-value">{sigma_eps0:,.4f}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
 
@@ -725,7 +860,8 @@ def create_section_figure(values: dict[str, float], member: str):
     else:
         raise ValueError("member must be either 'column' or 'beam'.")
 
-    fig, ax = plt.subplots(figsize=(4.8, 4.6))
+    # Identical square canvases prevent Streamlit from producing unequal card heights.
+    fig, ax = plt.subplots(figsize=(5.2, 5.2))
     ax.set_aspect("equal")
     ax.add_patch(Rectangle((0.0, 0.0), width, height, facecolor="#d9d9d9", edgecolor="#8d8d8d", linewidth=1.8))
     ax.add_patch(
@@ -773,7 +909,8 @@ def create_section_figure(values: dict[str, float], member: str):
     ax.set_xlim(-0.12 * width, 1.30 * width)
     ax.set_ylim(-0.45 * height, 1.22 * height)
     ax.axis("off")
-    fig.tight_layout()
+    # Fixed margins preserve the same exported canvas for beam and column figures.
+    fig.subplots_adjust(left=0.06, right=0.88, bottom=0.17, top=0.88)
     return fig
 
 
@@ -897,59 +1034,81 @@ def main() -> None:
     )
 
     with tab_macro_model:
-        left_col, right_col = st.columns((1.08, 1.0), gap="large")
+        # Equal columns plus equal Matplotlib canvases keep the two primary figures aligned.
+        geometry_col, law_col = st.columns(2, gap="large")
 
-        with left_col:
-            render_section_heading("Geometry", "Panel geometry", "CLT infill panel, RC boundary members and screw rows along the full perimeter.")
+        with geometry_col:
+            render_section_heading(
+                "Geometry",
+                "Panel geometry",
+                "CLT infill panel, RC boundary members and screw rows along the full perimeter.",
+            )
             geometry_figure = create_geometry_figure(values)
-            show_figure(geometry_figure)
+            show_figure(geometry_figure, figsize=(8.4, 5.6))
 
-            render_section_heading("Details", "Generated sections", "Equivalent reinforced-concrete beam and column cross-sections surrounding the timber panel.")
-            section_col_1, section_col_2 = st.columns(2)
-            with section_col_1:
-                beam_section_figure = create_section_figure(values, "beam")
-                show_figure(beam_section_figure)
-            with section_col_2:
-                column_section_figure = create_section_figure(values, "column")
-                show_figure(column_section_figure)
-
-            render_section_heading("Case definition", "Input parameters", "Sanitized values used by the prediction pipeline.")
-            render_html_table(build_input_table(values))
-
-        with right_col:
-            render_section_heading("Prediction", "Constitutive law", "Predicted nonlinear law of the equivalent strut representing the screwed CLT infill panel.")
+        with law_col:
+            render_section_heading(
+                "Prediction",
+                "Constitutive law",
+                "Predicted nonlinear law of the equivalent strut representing the screwed CLT infill panel.",
+            )
             if prediction_result is None or constitutive_curve is None:
                 st.error(load_error or "The macro-model prediction is not available.")
             else:
                 law_figure = create_constitutive_law_figure(constitutive_curve)
-                show_figure(law_figure)
+                show_figure(law_figure, figsize=(8.4, 5.6))
 
-                render_section_heading("Outputs", "Predicted macro-model parameters")
-                render_html_table(build_macro_model_table(prediction_result["prediction_row"]))
+        if prediction_result is not None and constitutive_curve is not None:
+            render_section_heading("Outputs", "Predicted macro-model parameters")
+            render_macro_parameter_cards(prediction_result["prediction_row"])
 
-                download_left, download_right = st.columns(2)
-                download_left.download_button(
-                    "Download predicted parameters",
-                    data=pd.DataFrame(
-                        [
-                            {
-                                "alpha": prediction_result["prediction_row"]["alpha"],
-                                "E_0": prediction_result["prediction_row"]["E_0"],
-                                "sigma_eps0": prediction_result["prediction_row"]["sigma_eps0"],
-                            }
-                        ]
-                    ).to_csv(index=False).encode("utf-8"),
-                    file_name="macro_model_parameters.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                )
-                download_right.download_button(
-                    "Download constitutive-law points",
-                    data=constitutive_curve.to_csv(index=False).encode("utf-8"),
-                    file_name="macro_model_constitutive_law.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                )
+            download_left, download_right = st.columns(2)
+            download_left.download_button(
+                "Download predicted parameters",
+                data=pd.DataFrame(
+                    [
+                        {
+                            "alpha": prediction_result["prediction_row"]["alpha"],
+                            "E_0": prediction_result["prediction_row"]["E_0"],
+                            "sigma_eps0": prediction_result["prediction_row"]["sigma_eps0"],
+                        }
+                    ]
+                ).to_csv(index=False).encode("utf-8"),
+                file_name="macro_model_parameters.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+            download_right.download_button(
+                "Download constitutive-law points",
+                data=constitutive_curve.to_csv(index=False).encode("utf-8"),
+                file_name="macro_model_constitutive_law.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+
+        details_col, case_col = st.columns((1.22, 0.78), gap="large")
+
+        with details_col:
+            render_section_heading(
+                "Details",
+                "Generated sections",
+                "Equivalent reinforced-concrete beam and column cross-sections surrounding the timber panel.",
+            )
+            section_col_1, section_col_2 = st.columns(2, gap="medium")
+            with section_col_1:
+                beam_section_figure = create_section_figure(values, "beam")
+                show_figure(beam_section_figure, figsize=(5.2, 5.2))
+            with section_col_2:
+                column_section_figure = create_section_figure(values, "column")
+                show_figure(column_section_figure, figsize=(5.2, 5.2))
+
+        with case_col:
+            render_section_heading(
+                "Case definition",
+                "Input parameters",
+                "Sanitized values used by the prediction pipeline.",
+            )
+            render_html_table(build_input_table(values))
 
     with tab_gap_model:
         render_section_heading("Connection response", "Gap model", "Predicted bilinear slip/gap laws for screws along the beam and column edges of the panel.")
