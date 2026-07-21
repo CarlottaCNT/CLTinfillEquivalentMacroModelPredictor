@@ -762,11 +762,13 @@ def render_macro_parameter_cards(prediction_row: dict[str, float]) -> None:
 
 
 def build_gap_parameter_table(prediction_row: dict[str, float]) -> pd.DataFrame:
+    reference_name = str(prediction_row["reference_length_name"])
     return pd.DataFrame(
         [
-            {"Parameter": get_gap_label_html("knee", include_unit=True), "Value": f"{float(prediction_row['knee']):.4f}"},
-            {"Parameter": get_gap_label_html("m1", include_unit=True), "Value": f"{float(prediction_row['m1']):.4f}"},
-            {"Parameter": get_gap_label_html("m2", include_unit=True), "Value": f"{float(prediction_row['m2']):.4f}"},
+            {"Parameter": "knee [% drift]", "Value": f"{float(prediction_row['knee']):.4f}"},
+            {"Parameter": "m<sub>1</sub> [mm/%]", "Value": f"{float(prediction_row['m1_mm_per_percent']):.4f}"},
+            {"Parameter": "m<sub>2</sub> [mm/%]", "Value": f"{float(prediction_row['m2_mm_per_percent']):.4f}"},
+            {"Parameter": f"Reference length {reference_name} [mm]", "Value": f"{float(prediction_row['reference_length_mm']):.2f}"},
         ]
     )
 
