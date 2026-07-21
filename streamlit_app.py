@@ -66,11 +66,11 @@ except ModuleNotFoundError:
     )
 
 
-UI_VERSION = "2.1 COLOR EDITION"
+UI_VERSION = "3.0 CLT PANEL EDITION"
 
 
 st.set_page_config(
-    page_title=f"Equivalent Macro-model Predictor · {UI_VERSION}",
+    page_title=f"Perimeter-Screwed CLT Panel Predictor · {UI_VERSION}",
     page_icon="🏗️",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -241,29 +241,23 @@ def inject_styles() -> None:
         h3 { margin-top: 0.3rem !important; }
 
         div[data-testid="stVerticalBlockBorderWrapper"] {
-            background: rgba(255,255,255,0.94);
-            border: 1px solid var(--line);
+            background: linear-gradient(145deg, rgba(248, 252, 253, 0.98), rgba(237, 247, 250, 0.96));
+            border: 1px solid rgba(184, 207, 219, 0.88);
             border-radius: 16px;
-            box-shadow: 0 8px 24px rgba(26, 63, 86, 0.07);
+            box-shadow: 0 10px 26px rgba(26, 63, 86, 0.10);
         }
 
-        div[data-testid="stMetric"] {
-            min-height: 118px;
-            padding: 1rem 1.1rem;
-            border-radius: 14px;
-            border: 1px solid var(--line);
-            background: linear-gradient(145deg, #ffffff, #f4fafc);
-            box-shadow: 0 7px 20px rgba(28, 74, 100, 0.07);
+        [data-testid="stImage"] {
+            padding: 0.7rem;
+            overflow: hidden;
+            border: 1px solid rgba(184, 207, 219, 0.88);
+            border-radius: 16px;
+            background: linear-gradient(145deg, #f8fcfd, #edf7fa);
+            box-shadow: 0 10px 26px rgba(26, 63, 86, 0.10);
         }
 
-        div[data-testid="stMetric"] label {
-            color: var(--muted) !important;
-            font-weight: 700 !important;
-        }
-
-        div[data-testid="stMetricValue"] {
-            color: var(--blue);
-            font-weight: 800;
+        [data-testid="stImage"] img {
+            border-radius: 11px;
         }
 
         .section-kicker {
@@ -300,25 +294,54 @@ def inject_styles() -> None:
         .stButton > button,
         .stDownloadButton > button {
             min-height: 2.8rem;
-            border-radius: 10px;
-            font-weight: 750;
-            border: 1px solid #cbdbe4;
-            box-shadow: none;
-            transition: transform 0.12s ease, box-shadow 0.12s ease;
+            border-radius: 11px;
+            font-weight: 780;
+            transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+        }
+
+        .stButton > button {
+            border: 1px solid #bfd3de;
+            background: linear-gradient(145deg, #ffffff, #edf6f9);
+            color: var(--blue);
+            box-shadow: 0 6px 14px rgba(20, 70, 95, 0.08);
+        }
+
+        .stDownloadButton > button {
+            color: #ffffff !important;
+            border: 0;
+            background: linear-gradient(105deg, #176b87 0%, #00a8a8 62%, #19b99f 100%);
+            box-shadow: 0 9px 20px rgba(0, 132, 145, 0.23);
         }
 
         .stButton > button:hover,
         .stDownloadButton > button:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 7px 16px rgba(20, 70, 95, 0.12);
+            transform: translateY(-2px);
+            filter: saturate(1.08);
+        }
+
+        .stButton > button:hover {
+            box-shadow: 0 9px 20px rgba(20, 70, 95, 0.15);
             border-color: var(--cyan);
             color: var(--blue);
         }
 
+        .stDownloadButton > button:hover {
+            color: #ffffff !important;
+            box-shadow: 0 12px 24px rgba(0, 132, 145, 0.30);
+        }
+
         .stButton > button[kind="primary"] {
             color: #ffffff;
-            background: linear-gradient(100deg, var(--blue), var(--cyan));
+            background: linear-gradient(100deg, #e98610, var(--orange) 52%, #ef6c57);
             border: 0;
+            box-shadow: 0 9px 20px rgba(229, 126, 15, 0.24);
+        }
+
+        [data-testid="stSidebar"] .stButton > button {
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            background: linear-gradient(105deg, rgba(245, 158, 11, 0.95), rgba(239, 108, 87, 0.95));
+            box-shadow: 0 8px 18px rgba(6, 31, 49, 0.22);
         }
 
         .parameter-label {
@@ -418,8 +441,19 @@ def inject_styles() -> None:
             font-variant-numeric: tabular-nums;
         }
 
+        .sidebar-group-note {
+            margin: 0.45rem 0 0.85rem 0;
+            padding: 0.65rem 0.72rem;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #d8edf3;
+            font-size: 0.82rem;
+            line-height: 1.4;
+        }
+
         .sidebar-brand {
-            padding: 0.35rem 0 0.8rem 0;
+            padding: 0.2rem 0 0.55rem 0;
         }
 
         .sidebar-brand h2 {
@@ -450,25 +484,17 @@ def inject_styles() -> None:
     )
 
 
-def render_app_header(macro_ready: bool, gap_ready: bool) -> None:
-    macro_class = "" if macro_ready else " warning"
-    gap_class = "" if gap_ready else " warning"
-    macro_text = "Macro-model ready" if macro_ready else "Macro-model unavailable"
-    gap_text = "Gap model ready" if gap_ready else "Gap model unavailable"
+def render_app_header() -> None:
     st.markdown(
-        f"""
+        """
         <section class="app-hero">
-            <p class="app-kicker">Structural Design Studio · UI 2.1 Color Edition</p>
-            <h1 class="app-title">Equivalent Macro-model Predictor</h1>
+            <p class="app-kicker">CLT / X-Lam infill panel · perimeter screw connection</p>
+            <h1 class="app-title">Perimeter-Screwed CLT Infill Panel Predictor</h1>
             <p class="app-subtitle">
-                Configure geometry, materials, reinforcement and connections; inspect the generated
-                structural model; and export prediction-ready engineering results.
+                Machine-learning design tool for a cross-laminated timber panel connected by screws
+                along its full perimeter to the surrounding reinforced-concrete frame. Predict the
+                equivalent macro-model, beam and column interface gap laws, and pushover response.
             </p>
-            <div class="status-row">
-                <span class="status-pill"><span class="status-dot{macro_class}"></span>{macro_text}</span>
-                <span class="status-pill"><span class="status-dot{gap_class}"></span>{gap_text}</span>
-                <span class="status-pill">Interactive design workspace</span>
-            </div>
         </section>
         """,
         unsafe_allow_html=True,
@@ -538,6 +564,34 @@ def format_parameter_value(name: str, value: float) -> str:
     if spec is not None:
         return spec["format"] % float(value)
     return f"{float(value):.4f}"
+
+
+FIGURE_BACKGROUND = "#f3f9fb"
+
+
+def style_figure_for_dashboard(fig):
+    """Blend Matplotlib outputs into the dashboard cards without changing engineering content."""
+    fig.patch.set_facecolor(FIGURE_BACKGROUND)
+    for ax in fig.axes:
+        ax.set_facecolor(FIGURE_BACKGROUND)
+        ax.tick_params(colors="#405967")
+        ax.xaxis.label.set_color("#314b59")
+        ax.yaxis.label.set_color("#314b59")
+        ax.title.set_color("#173f55")
+        for spine in ax.spines.values():
+            spine.set_color("#abc3cf")
+        legend = ax.get_legend()
+        if legend is not None:
+            frame = legend.get_frame()
+            frame.set_facecolor("#f8fcfd")
+            frame.set_edgecolor("#bfd3de")
+    return fig
+
+
+def show_figure(fig) -> None:
+    style_figure_for_dashboard(fig)
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
 
 
 def render_html_table(dataframe: pd.DataFrame) -> None:
@@ -727,74 +781,87 @@ def render_parameter_controls() -> None:
     st.sidebar.markdown(
         """
         <div class="sidebar-brand">
-            <h2>Design inputs</h2>
-            <p><strong>UI 2.1 COLOR EDITION</strong><br>Adjust the project variables. Sliders and numeric fields remain synchronized.</p>
+            <h2>Panel design inputs</h2>
+            <p>CLT/X-Lam panel, RC boundary frame and perimeter screw connection.</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+    section_names = list(PARAMETER_GROUPS.keys())
+    selected_section = st.sidebar.selectbox(
+        "Parameter group",
+        options=section_names,
+        key="active_parameter_group",
+        help="Only one group is displayed at a time to keep the control panel compact.",
+    )
+    parameter_names = PARAMETER_GROUPS[selected_section]
+    st.sidebar.markdown(
+        f"<div class='sidebar-group-note'><strong>{selected_section}</strong><br>"
+        f"Edit {len(parameter_names)} parameters in this group. Select another group above when finished.</div>",
+        unsafe_allow_html=True,
+    )
+
     if st.sidebar.button("↺  Reset all parameters", use_container_width=True):
         reset_parameters()
 
-    for section_name, parameter_names in PARAMETER_GROUPS.items():
-        with st.sidebar.expander(section_name, expanded=True):
-            for name in parameter_names:
-                spec = PARAMETER_SPECS[name]
-                slider_key, input_key = widget_keys(name)
-                st.session_state[slider_key] = st.session_state[name]
-                st.session_state[input_key] = st.session_state[name]
+    for name in parameter_names:
+        spec = PARAMETER_SPECS[name]
+        slider_key, input_key = widget_keys(name)
+        st.session_state[slider_key] = st.session_state[name]
+        st.session_state[input_key] = st.session_state[name]
 
-                range_text = f"{spec['min']} to {spec['max']}"
-                default_text = format_parameter_value(name, spec["default"])
-                tooltip_text = (
-                    f"{spec['description']}<br>"
-                    f"Range: {range_text}<br>"
-                    f"Default: {default_text}"
-                )
-                st.markdown(
-                    (
-                        "<div class='parameter-label'>"
-                        f"<span class='label-text'>{get_label_html(name, include_unit=True)}</span>"
-                        "<span class='parameter-help'>?"
-                        f"<span class='tooltip'>{tooltip_text}</span>"
-                        "</span>"
-                        "</div>"
-                    ),
-                    unsafe_allow_html=True,
-                )
+        range_text = f"{spec['min']} to {spec['max']}"
+        default_text = format_parameter_value(name, spec["default"])
+        tooltip_text = (
+            f"{spec['description']}<br>"
+            f"Range: {range_text}<br>"
+            f"Default: {default_text}"
+        )
+        st.sidebar.markdown(
+            (
+                "<div class='parameter-label'>"
+                f"<span class='label-text'>{get_label_html(name, include_unit=True)}</span>"
+                "<span class='parameter-help'>?"
+                f"<span class='tooltip'>{tooltip_text}</span>"
+                "</span>"
+                "</div>"
+            ),
+            unsafe_allow_html=True,
+        )
 
-                slider_col, input_col = st.columns((4.2, 1.8))
-                help_text = (
-                    f"{spec['description']}\n"
-                    f"Range: {spec['min']} to {spec['max']}\n"
-                    f"Default: {spec['default']}"
-                )
-                with slider_col:
-                    st.slider(
-                        name,
-                        min_value=float(spec["min"]),
-                        max_value=float(spec["max"]),
-                        step=float(spec["step"]),
-                        key=slider_key,
-                        format=spec["format"],
-                        label_visibility="collapsed",
-                        on_change=sync_from_slider,
-                        args=(name,),
-                        help=help_text,
-                    )
-                with input_col:
-                    st.number_input(
-                        f"{name} input",
-                        min_value=float(spec["min"]),
-                        max_value=float(spec["max"]),
-                        step=float(spec["step"]),
-                        key=input_key,
-                        format=spec["format"],
-                        label_visibility="collapsed",
-                        on_change=sync_from_input,
-                        args=(name,),
-                        help=help_text,
-                    )
+        slider_col, input_col = st.sidebar.columns((4.1, 1.9))
+        help_text = (
+            f"{spec['description']}\n"
+            f"Range: {spec['min']} to {spec['max']}\n"
+            f"Default: {spec['default']}"
+        )
+        with slider_col:
+            st.slider(
+                name,
+                min_value=float(spec["min"]),
+                max_value=float(spec["max"]),
+                step=float(spec["step"]),
+                key=slider_key,
+                format=spec["format"],
+                label_visibility="collapsed",
+                on_change=sync_from_slider,
+                args=(name,),
+                help=help_text,
+            )
+        with input_col:
+            st.number_input(
+                f"{name} input",
+                min_value=float(spec["min"]),
+                max_value=float(spec["max"]),
+                step=float(spec["step"]),
+                key=input_key,
+                format=spec["format"],
+                label_visibility="collapsed",
+                on_change=sync_from_input,
+                args=(name,),
+                help=help_text,
+            )
 
 
 def main() -> None:
@@ -823,50 +890,39 @@ def main() -> None:
     except Exception as exc:
         gap_load_error = str(exc)
 
-    render_app_header(prediction_result is not None, gap_prediction_result is not None)
-
-    if prediction_result is not None:
-        metric_row = st.columns(3)
-        prediction_row = prediction_result["prediction_row"]
-        metric_row[0].metric("α · hardening ratio", f"{float(prediction_row['alpha']):.4f}")
-        metric_row[1].metric("E₀ · initial stiffness", f"{float(prediction_row['E_0']):.4f}")
-        metric_row[2].metric("σₑₚₛ₀ · reference stress", f"{float(prediction_row['sigma_eps0']):.4f}")
+    render_app_header()
 
     tab_macro_model, tab_gap_model, tab_single_model, tab_heatmaps = st.tabs(
-        ["🏗️  Macro-model", "↔️  Gap model", "▶️  Single model", "🌡️  Design heatmaps"]
+        ["🏗️  Equivalent panel model", "↔️  Perimeter gap laws", "▶️  Pushover model", "🌡️  Screw-layout heatmaps"]
     )
 
     with tab_macro_model:
         left_col, right_col = st.columns((1.08, 1.0), gap="large")
 
         with left_col:
-            render_section_heading("Geometry", "Panel geometry", "Live representation of the current structural configuration.")
+            render_section_heading("Geometry", "Panel geometry", "CLT infill panel, RC boundary members and screw rows along the full perimeter.")
             geometry_figure = create_geometry_figure(values)
-            st.pyplot(geometry_figure, use_container_width=True)
-            plt.close(geometry_figure)
+            show_figure(geometry_figure)
 
-            render_section_heading("Details", "Generated sections", "Equivalent beam and column cross-sections.")
+            render_section_heading("Details", "Generated sections", "Equivalent reinforced-concrete beam and column cross-sections surrounding the timber panel.")
             section_col_1, section_col_2 = st.columns(2)
             with section_col_1:
                 beam_section_figure = create_section_figure(values, "beam")
-                st.pyplot(beam_section_figure, use_container_width=True)
-                plt.close(beam_section_figure)
+                show_figure(beam_section_figure)
             with section_col_2:
                 column_section_figure = create_section_figure(values, "column")
-                st.pyplot(column_section_figure, use_container_width=True)
-                plt.close(column_section_figure)
+                show_figure(column_section_figure)
 
             render_section_heading("Case definition", "Input parameters", "Sanitized values used by the prediction pipeline.")
             render_html_table(build_input_table(values))
 
         with right_col:
-            render_section_heading("Prediction", "Constitutive law", "Predicted nonlinear response of the equivalent macro-model.")
+            render_section_heading("Prediction", "Constitutive law", "Predicted nonlinear law of the equivalent strut representing the screwed CLT infill panel.")
             if prediction_result is None or constitutive_curve is None:
                 st.error(load_error or "The macro-model prediction is not available.")
             else:
                 law_figure = create_constitutive_law_figure(constitutive_curve)
-                st.pyplot(law_figure, use_container_width=True)
-                plt.close(law_figure)
+                show_figure(law_figure)
 
                 render_section_heading("Outputs", "Predicted macro-model parameters")
                 render_html_table(build_macro_model_table(prediction_result["prediction_row"]))
@@ -896,7 +952,7 @@ def main() -> None:
                 )
 
     with tab_gap_model:
-        render_section_heading("Connection response", "Gap model", "Predicted bilinear gap laws for the beam and column interfaces.")
+        render_section_heading("Connection response", "Gap model", "Predicted bilinear slip/gap laws for screws along the beam and column edges of the panel.")
 
         if gap_prediction_result is None:
             st.error(gap_load_error or "The gap-model prediction is not available.")
@@ -908,8 +964,7 @@ def main() -> None:
                     gap_prediction_result["beam"]["curve"],
                     gap_prediction_result["beam"]["prediction_row"],
                 )
-                st.pyplot(beam_gap_figure, use_container_width=True)
-                plt.close(beam_gap_figure)
+                show_figure(beam_gap_figure)
                 render_html_table(build_gap_parameter_table(gap_prediction_result["beam"]["prediction_row"]))
 
             with column_col:
@@ -917,8 +972,7 @@ def main() -> None:
                     gap_prediction_result["column"]["curve"],
                     gap_prediction_result["column"]["prediction_row"],
                 )
-                st.pyplot(column_gap_figure, use_container_width=True)
-                plt.close(column_gap_figure)
+                show_figure(column_gap_figure)
                 render_html_table(build_gap_parameter_table(gap_prediction_result["column"]["prediction_row"]))
 
             gap_download_left, gap_download_right = st.columns(2)
@@ -957,8 +1011,7 @@ def main() -> None:
                         curve_figure = create_force_displacement_figure(single_model_result["force_disp"])
                         plot_left, plot_center, plot_right = st.columns((0.18, 0.64, 0.18))
                         with plot_center:
-                            st.pyplot(curve_figure, use_container_width=True)
-                        plt.close(curve_figure)
+                            show_figure(curve_figure)
 
                         lower_left, lower_right = st.columns((1.0, 1.0))
                         with lower_left:
@@ -1058,8 +1111,7 @@ def main() -> None:
                         y_column="n_sc",
                         highlight_row=highlight_row,
                     )
-                    st.pyplot(heatmap_counts, use_container_width=True)
-                    plt.close(heatmap_counts)
+                    show_figure(heatmap_counts)
 
                 with right_map:
                     st.markdown("**Screw spacing grid**")
@@ -1070,8 +1122,7 @@ def main() -> None:
                         y_column="s_sc",
                         highlight_row=highlight_row,
                     )
-                    st.pyplot(heatmap_spacing, use_container_width=True)
-                    plt.close(heatmap_spacing)
+                    show_figure(heatmap_spacing)
 
                 st.dataframe(
                     prediction_grid[
