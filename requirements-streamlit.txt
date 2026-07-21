@@ -3,8 +3,8 @@ pandas>=2.0
 matplotlib>=3.7
 numpy>=1.26
 joblib>=1.3
+scikit-learn>=1.4
 catboost==1.2.10
-pycaret==3.3.2
 pygad>=3.3
 openseespy==3.7.1.2
 openseespylinux==3.7.1.2

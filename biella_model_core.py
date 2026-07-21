@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 import importlib.util
+import pickle
 from pathlib import Path
 import sys
 from typing import Any, Mapping
@@ -16,6 +17,9 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PYCARET_ROOT = PROJECT_ROOT / "PyCaret_Regression_Evaluation"
 GUI_ROOT = Path(__file__).resolve().parent
+LOCAL_MODEL_ROOT = GUI_ROOT / "models"
+L0 = 1000.0
+F_SCREW_EQ = 235.6
 
 
 def _first_existing_path(*candidates: Path) -> Path:
@@ -25,34 +29,15 @@ def _first_existing_path(*candidates: Path) -> Path:
     return candidates[0]
 
 DEFAULT_MODEL_PATHS = {
-    "alpha_cluster0": _first_existing_path(
-        GUI_ROOT / "alpha_CatBoostRegressor_tuned.pkl",
-        PYCARET_ROOT
-        / "alpha_clusters"
-        / "Point_6_160"
-        / "cluster0"
-        / "model_1_CatBoostRegressor"
-        / "alpha_CatBoostRegressor_tuned.pkl",
-    ),
-    "alpha_cluster1": _first_existing_path(
-        GUI_ROOT / "alpha_Ridge_tuned.pkl",
-        PYCARET_ROOT
-        / "alpha_clusters"
-        / "Point_6_160"
-        / "cluster1"
-        / "model_1_Ridge"
-        / "alpha_Ridge_tuned.pkl",
-    ),
+    "alpha_cluster0": LOCAL_MODEL_ROOT / "CatBoost_alpha_0_model_bundle.pkl",
+    "alpha_cluster1": LOCAL_MODEL_ROOT / "CatBoost_alpha_1_model_bundle.pkl",
     "E_0": _first_existing_path(
+        LOCAL_MODEL_ROOT / "CatBoostRegressor_E0_norm_model_bundle.pkl",
         GUI_ROOT / "E_0_CatBoostRegressor_tuned.pkl",
-        PYCARET_ROOT / "E_0" / "model_1_CatBoostRegressor" / "E_0_CatBoostRegressor_tuned.pkl",
     ),
     "sigma_eps0": _first_existing_path(
+        LOCAL_MODEL_ROOT / "CatBoostRegressor_sigma_eps0_norm_model_bundle.pkl",
         GUI_ROOT / "sigma_eps0_CatBoostRegressor_tuned.pkl",
-        PYCARET_ROOT
-        / "sigma_eps0"
-        / "model_1_CatBoostRegressor"
-        / "sigma_eps0_CatBoostRegressor_tuned.pkl",
     ),
 }
 
@@ -338,26 +323,45 @@ DISPLAY_UNITS = {
     "alpha": "-",
 }
 
+MODEL_FEATURE_COLUMNS = [
+    "L_over_L0",
+    "L_over_H",
+    "Hc_over_H",
+    "Hb_over_L",
+    "Bc_over_Hb",
+    "Bb_over_Bc",
+    "tCLT_over_Hc",
+    "rho_sb",
+    "rho_sc",
+    "fc_over_fscrew_eq",
+    "fy_over_fc",
+    "rho_c",
+    "rho_t",
+    "rho_b",
+    "nu",
+    "q_over_fcL",
+]
+
 LDA_COEFFICIENTS = {
-    "L": -0.004127,
-    "H": 0.005008,
-    "Bc": -0.001632,
-    "Hc": -0.015948,
-    "t_CLT": -0.007845,
-    "eta": 5.457356,
-    "q": -0.005015,
-    "rho_c": -50.856979,
-    "rho_t": 28.315319,
-    "fc": -0.019418,
-    "fy": -0.004311,
-    "Hb": 0.010861,
-    "Bb": 0.002984,
-    "rho_b": 8.598059,
-    "s_sb": -0.068250,
-    "s_sc": 0.116587,
+    "L_over_L0": -1.455141,
+    "L_over_H": -3.827134,
+    "Hc_over_H": -59.155477,
+    "Hb_over_L": 54.533341,
+    "Bc_over_Hb": 0.322572,
+    "Bb_over_Bc": 1.214646,
+    "tCLT_over_Hc": -3.843777,
+    "rho_sb": 1547.783750,
+    "rho_sc": -1038.937359,
+    "fc_over_fscrew_eq": -3.479860,
+    "fy_over_fc": -0.070674,
+    "rho_c": -45.215574,
+    "rho_t": 33.766134,
+    "rho_b": 5.513154,
+    "nu": 6.210410,
+    "q_over_fcL": 476.188648,
 }
 
-LDA_INTERCEPT = 0.428096
+LDA_INTERCEPT = 11.972579
 
 LABELS = DISPLAY_LABELS
 
@@ -426,6 +430,58 @@ def build_feature_frame(values: Mapping[str, Any]) -> pd.DataFrame:
     return pd.DataFrame([{column: case[column] for column in FEATURE_COLUMNS}])
 
 
+def concrete_modulus_ec(fc_abs: float) -> float:
+    return 22000.0 * (fc_abs / 10.0) ** 0.3
+
+
+def build_model_feature_frame(values: Mapping[str, Any] | pd.DataFrame) -> pd.DataFrame:
+    ensure_pandas_available()
+    if isinstance(values, pd.DataFrame):
+        raw = values.copy()
+    else:
+        raw = build_feature_frame(values)
+
+    rows: list[dict[str, float]] = []
+    for _, row in raw.iterrows():
+        case = sanitize_case_inputs(row)
+        derived = compute_case_derived_values(case)
+        fc_abs = abs(float(case["fc"]))
+        if fc_abs == 0.0:
+            raise ValueError("fc must be nonzero.")
+
+        rho_t = float(case["rho_t"]) / 100.0
+        rho_b = float(case["rho_b"]) / 100.0
+        rho_c = float(case["rho_c"]) / 100.0
+        nu = float(case["eta"]) / 100.0
+
+        rows.append(
+            {
+                "L_over_L0": float(case["L"]) / L0,
+                "L_over_H": float(case["L"]) / float(case["H"]),
+                "Hc_over_H": float(case["Hc"]) / float(case["H"]),
+                "Hb_over_L": float(case["Hb"]) / float(case["L"]),
+                "Bc_over_Hb": float(case["Bc"]) / float(case["Hb"]),
+                "Bb_over_Bc": float(case["Bb"]) / float(case["Bc"]),
+                "tCLT_over_Hc": float(case["t_CLT"]) / float(case["Hc"]),
+                "rho_sb": float(derived["n_sb"]) / float(case["L"]),
+                "rho_sc": float(derived["n_sc"]) / float(case["H"]),
+                "fc_over_fscrew_eq": fc_abs / F_SCREW_EQ,
+                "fy_over_fc": float(case["fy"]) / fc_abs,
+                "rho_c": rho_c,
+                "rho_t": rho_t,
+                "rho_b": rho_b,
+                "nu": nu,
+                "q_over_fcL": float(case["q"]) / (fc_abs * float(case["L"])),
+            }
+        )
+
+    features = pd.DataFrame(rows, index=raw.index)
+    features = features.replace([np.inf, -np.inf], np.nan)
+    if features[MODEL_FEATURE_COLUMNS].isna().any().any():
+        raise ValueError("Non-finite engineered feature for the CatBoost models.")
+    return features[MODEL_FEATURE_COLUMNS]
+
+
 def compute_lda_score(row: Mapping[str, Any]) -> float:
     score = LDA_INTERCEPT
     for column, coefficient in LDA_COEFFICIENTS.items():
@@ -474,41 +530,44 @@ def _load_helper_module(module_name: str, module_path: str) -> Any:
 
 @lru_cache(maxsize=None)
 def load_ml_models() -> dict[str, Any]:
-    try:
-        import joblib
-    except ModuleNotFoundError as exc:
-        raise RuntimeError(
-            "joblib is required to load the macro-model regression models."
-        ) from exc
-
-    try:
-        import pycaret  # noqa: F401
-    except ModuleNotFoundError as exc:
-        raise RuntimeError(
-            "pycaret is required to load the exported PyCaret .pkl models."
-        ) from exc
-
     models = {}
     for name, path in DEFAULT_MODEL_PATHS.items():
         if not path.exists():
             raise FileNotFoundError(f"Model file not found: {path}")
-        models[name] = joblib.load(path)
+        with path.open("rb") as stream:
+            models[name] = pickle.load(stream)
     return models
+
+
+def _predict_bundle(bundle: Any, features: pd.DataFrame) -> np.ndarray:
+    if isinstance(bundle, dict) and "model" in bundle:
+        feature_columns = bundle.get("feature_columns", list(features.columns))
+        ordered = features.loc[:, feature_columns]
+        model_input: Any = ordered
+        if bundle.get("scaler") is not None:
+            model_input = bundle["scaler"].transform(ordered)
+        return np.asarray(bundle["model"].predict(model_input), dtype=float)
+    return np.asarray(bundle.predict(features), dtype=float)
 
 
 def predict_biella_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
     ensure_pandas_available()
     models = load_ml_models()
     features = build_feature_frame(values)
+    model_features = build_model_feature_frame(features)
     case = sanitize_case_inputs(values)
     derived = compute_case_derived_values(case)
+    fc_abs = abs(float(case["fc"]))
+    ec = concrete_modulus_ec(fc_abs)
 
-    alpha_cluster0 = float(models["alpha_cluster0"].predict(features)[0])
-    alpha_cluster1 = float(models["alpha_cluster1"].predict(features)[0])
-    e_0 = float(models["E_0"].predict(features)[0])
-    sigma_eps0 = float(models["sigma_eps0"].predict(features)[0])
+    alpha_cluster0 = float(_predict_bundle(models["alpha_cluster0"], model_features)[0])
+    alpha_cluster1 = float(_predict_bundle(models["alpha_cluster1"], model_features)[0])
+    e0_norm = float(_predict_bundle(models["E_0"], model_features)[0])
+    sigma_eps0_norm = float(_predict_bundle(models["sigma_eps0"], model_features)[0])
+    e_0 = e0_norm * ec
+    sigma_eps0 = sigma_eps0_norm * fc_abs
 
-    lda_score = compute_lda_score(case)
+    lda_score = compute_lda_score(model_features.iloc[0])
     alpha_cluster = int(1 if lda_score > 0.0 else 0)
     alpha = alpha_cluster1 if alpha_cluster == 1 else alpha_cluster0
 
@@ -517,6 +576,9 @@ def predict_biella_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
         **derived,
         "alpha_cluster0": alpha_cluster0,
         "alpha_cluster1": alpha_cluster1,
+        "E0_norm": e0_norm,
+        "sigma_eps0_norm": sigma_eps0_norm,
+        "Ec": ec,
         "E_0": e_0,
         "sigma_eps0": sigma_eps0,
         "alpha_lda_score": lda_score,
@@ -553,15 +615,22 @@ def predict_biella_grid(df: pd.DataFrame) -> pd.DataFrame:
 
     prediction_df = df.copy()
     x = prediction_df[FEATURE_COLUMNS]
+    model_x = build_model_feature_frame(x)
 
-    prediction_df["alpha_cluster0"] = models["alpha_cluster0"].predict(x)
-    prediction_df["alpha_cluster1"] = models["alpha_cluster1"].predict(x)
-    prediction_df["E_0"] = models["E_0"].predict(x)
-    prediction_df["sigma_eps0"] = models["sigma_eps0"].predict(x)
+    prediction_df["alpha_cluster0"] = _predict_bundle(models["alpha_cluster0"], model_x)
+    prediction_df["alpha_cluster1"] = _predict_bundle(models["alpha_cluster1"], model_x)
+    prediction_df["E0_norm"] = _predict_bundle(models["E_0"], model_x)
+    prediction_df["sigma_eps0_norm"] = _predict_bundle(models["sigma_eps0"], model_x)
+
+    fc_abs = prediction_df["fc"].abs().astype(float)
+    ec = concrete_modulus_ec(fc_abs)
+    prediction_df["Ec"] = ec
+    prediction_df["E_0"] = prediction_df["E0_norm"] * ec
+    prediction_df["sigma_eps0"] = prediction_df["sigma_eps0_norm"] * fc_abs
 
     lda_score = np.full(len(prediction_df), LDA_INTERCEPT, dtype=float)
     for column, coefficient in LDA_COEFFICIENTS.items():
-        lda_score += coefficient * prediction_df[column].astype(float).to_numpy()
+        lda_score += coefficient * model_x[column].astype(float).to_numpy()
 
     prediction_df["alpha_lda_score"] = lda_score
     prediction_df["alpha_cluster"] = np.where(prediction_df["alpha_lda_score"] > 0.0, 1, 0)

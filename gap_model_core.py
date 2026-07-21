@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 import os
+import pickle
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -17,38 +18,41 @@ except ModuleNotFoundError:
 
 GUI_ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = GUI_ROOT.parent
+LOCAL_MODEL_ROOT = GUI_ROOT / "models"
+L0 = 1000.0
+F_SCREW_EQ = 235.6
 
 GAP_FEATURE_ORDER = [
-    "L",
-    "H",
-    "Bc",
-    "Hc",
-    "t_CLT",
-    "eta",
-    "q",
+    "L_over_L0",
+    "L_over_H",
+    "Hc_over_H",
+    "Hb_over_L",
+    "Bc_over_Hb",
+    "Bb_over_Bc",
+    "tCLT_over_Hc",
+    "rho_sb",
+    "rho_sc",
+    "fc_over_fscrew_eq",
+    "fy_over_fc",
     "rho_c",
     "rho_t",
-    "fc",
-    "fy",
-    "Hb",
-    "Bb",
     "rho_b",
-    "s_sb",
-    "s_sc",
+    "nu",
+    "q_over_fcL",
 ]
 
 DEFAULT_DRIFT_PERCENT = np.linspace(0.0, 3.0, 151, dtype=float)
 
 GAP_DIRECT_MODEL_FILENAMES = {
     "beam": {
-        "knee": "beams_bil_knee_CatBoostRegressor_untuned.pkl",
-        "m1": "beams_bil_m1_CatBoostRegressor_untuned.pkl",
-        "m2": "beams_bil_m2_ExtraTreesRegressor_untuned.pkl",
+        "knee": "CatBoostRegressor_beams_bil_knee_model_bundle.pkl",
+        "m1": "CatBoostRegressor_beams_bil_m1_model_bundle.pkl",
+        "m2": "CatBoostRegressor_beams_bil_m2_model_bundle.pkl",
     },
     "column": {
-        "knee": "columns_bil_knee_CatBoostRegressor_untuned.pkl",
-        "m1": "columns_bil_m1_CatBoostRegressor_untuned.pkl",
-        "m2": "columns_bil_m2_ExtraTreesRegressor_untuned.pkl",
+        "knee": "CatBoostRegressor_cols_bil_knee_model_bundle.pkl",
+        "m1": "CatBoostRegressor_cols_bil_m1_model_bundle.pkl",
+        "m2": "CatBoostRegressor_cols_bil_m2_model_bundle.pkl",
     },
 }
 
@@ -90,6 +94,7 @@ GAP_MEMBER_TITLES = {
 def _candidate_search_roots() -> list[Path]:
     cwd = Path.cwd().resolve()
     roots = [
+        LOCAL_MODEL_ROOT,
         GUI_ROOT,
         PROJECT_ROOT,
         cwd,
@@ -178,25 +183,35 @@ def _resolve_gap_model_path(member: str, target: str) -> Path:
 
 def _build_gap_feature_frame(values: Mapping[str, Any]) -> pd.DataFrame:
     case = sanitize_case_inputs(values)
+    fc_abs = abs(float(case["fc"]))
+    if fc_abs == 0.0:
+        raise ValueError("fc must be nonzero.")
+
+    n_sb = max(1, int(round(float(case["L"]) / float(case["s_sb"]))))
+    n_sc = max(1, int(round(float(case["H"]) / float(case["s_sc"]))))
     feature_row = {
-        "L": case["L"],
-        "H": case["H"],
-        "Bc": case["Bc"],
-        "Hc": case["Hc"],
-        "t_CLT": case["t_CLT"],
-        "eta": case["eta"] / 100.0,
-        "q": case["q"],
+        "L_over_L0": float(case["L"]) / L0,
+        "L_over_H": float(case["L"]) / float(case["H"]),
+        "Hc_over_H": float(case["Hc"]) / float(case["H"]),
+        "Hb_over_L": float(case["Hb"]) / float(case["L"]),
+        "Bc_over_Hb": float(case["Bc"]) / float(case["Hb"]),
+        "Bb_over_Bc": float(case["Bb"]) / float(case["Bc"]),
+        "tCLT_over_Hc": float(case["t_CLT"]) / float(case["Hc"]),
+        "rho_sb": float(n_sb) / float(case["L"]),
+        "rho_sc": float(n_sc) / float(case["H"]),
+        "fc_over_fscrew_eq": fc_abs / F_SCREW_EQ,
+        "fy_over_fc": float(case["fy"]) / fc_abs,
         "rho_c": case["rho_c"] / 100.0,
         "rho_t": case["rho_t"] / 100.0,
-        "fc": -abs(case["fc"]),
-        "fy": case["fy"],
-        "Hb": case["Hb"],
-        "Bb": case["Bb"],
         "rho_b": case["rho_b"] / 100.0,
-        "s_sb": case["s_sb"],
-        "s_sc": case["s_sc"],
+        "nu": case["eta"] / 100.0,
+        "q_over_fcL": float(case["q"]) / (fc_abs * float(case["L"])),
     }
-    return pd.DataFrame([feature_row], columns=GAP_FEATURE_ORDER)
+    frame = pd.DataFrame([feature_row], columns=GAP_FEATURE_ORDER)
+    frame = frame.replace([np.inf, -np.inf], np.nan)
+    if frame.isna().any().any():
+        raise ValueError("Non-finite engineered feature for the gap models.")
+    return frame
 
 
 def get_gap_label_html(name: str, include_unit: bool = False) -> str:
@@ -209,23 +224,25 @@ def get_gap_label_html(name: str, include_unit: bool = False) -> str:
 
 @lru_cache(maxsize=1)
 def load_gap_models() -> dict[str, dict[str, Any]]:
-    try:
-        import joblib
-    except ModuleNotFoundError as exc:
-        raise RuntimeError("joblib is required to load the gap-model regression models.") from exc
-
-    try:
-        import pycaret  # noqa: F401
-    except ModuleNotFoundError as exc:
-        raise RuntimeError("pycaret is required to load the exported gap-model .pkl files.") from exc
-
     models: dict[str, dict[str, Any]] = {}
     for member in GAP_MEMBER_DIRS:
         models[member] = {}
         for target in GAP_TARGET_DIRS:
             model_path = _resolve_gap_model_path(member, target)
-            models[member][target] = joblib.load(model_path)
+            with model_path.open("rb") as stream:
+                models[member][target] = pickle.load(stream)
     return models
+
+
+def _predict_gap_bundle(bundle: Any, features: pd.DataFrame) -> np.ndarray:
+    if isinstance(bundle, dict) and "model" in bundle:
+        feature_columns = bundle.get("feature_columns", list(features.columns))
+        ordered = features.loc[:, feature_columns]
+        model_input: Any = ordered
+        if bundle.get("scaler") is not None:
+            model_input = bundle["scaler"].transform(ordered)
+        return np.asarray(bundle["model"].predict(model_input), dtype=float)
+    return np.asarray(bundle.predict(features), dtype=float)
 
 
 def build_gap_curve_points(
@@ -260,9 +277,9 @@ def predict_gap_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
     for member in ("beam", "column"):
         prediction_row = {
             "member": member,
-            "knee": float(models[member]["knee"].predict(feature_frame)[0]),
-            "m1": float(models[member]["m1"].predict(feature_frame)[0]),
-            "m2": float(models[member]["m2"].predict(feature_frame)[0]),
+            "knee": float(_predict_gap_bundle(models[member]["knee"], feature_frame)[0]),
+            "m1": float(_predict_gap_bundle(models[member]["m1"], feature_frame)[0]),
+            "m2": float(_predict_gap_bundle(models[member]["m2"], feature_frame)[0]),
         }
         result[member] = {
             "prediction_row": prediction_row,

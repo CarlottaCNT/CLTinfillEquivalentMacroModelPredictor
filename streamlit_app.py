@@ -678,7 +678,6 @@ def main() -> None:
                 value=min(120, derived["n_sb"] + 5),
                 step=1,
             )
-            x_mode = st.selectbox("X-axis variable", options=["n_sb", "s_sb"], format_func=get_label)
         with controls_right:
             n_sc_min = st.number_input(
                 "n_sc min",
@@ -694,7 +693,6 @@ def main() -> None:
                 value=min(120, derived["n_sc"] + 5),
                 step=1,
             )
-            y_mode = st.selectbox("Y-axis variable", options=["n_sc", "s_sc"], format_func=get_label)
 
         metric_column = st.selectbox(
             "Mapped quantity",
@@ -725,6 +723,7 @@ def main() -> None:
 
                 left_map, right_map = st.columns(2)
                 with left_map:
+                    st.markdown("**Screw count grid**")
                     heatmap_counts = create_heatmap_figure(
                         prediction_grid,
                         value_column=metric_column,
@@ -736,15 +735,16 @@ def main() -> None:
                     plt.close(heatmap_counts)
 
                 with right_map:
-                    heatmap_project = create_heatmap_figure(
+                    st.markdown("**Screw spacing grid**")
+                    heatmap_spacing = create_heatmap_figure(
                         prediction_grid,
                         value_column=metric_column,
-                        x_column=x_mode,
-                        y_column=y_mode,
+                        x_column="s_sb",
+                        y_column="s_sc",
                         highlight_row=highlight_row,
                     )
-                    st.pyplot(heatmap_project, use_container_width=True)
-                    plt.close(heatmap_project)
+                    st.pyplot(heatmap_spacing, use_container_width=True)
+                    plt.close(heatmap_spacing)
 
                 st.dataframe(
                     prediction_grid[
