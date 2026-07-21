@@ -66,8 +66,11 @@ except ModuleNotFoundError:
     )
 
 
+UI_VERSION = "2.1 COLOR EDITION"
+
+
 st.set_page_config(
-    page_title="Equivalent Macro-model Predictor",
+    page_title=f"Equivalent Macro-model Predictor · {UI_VERSION}",
     page_icon="🏗️",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -455,7 +458,7 @@ def render_app_header(macro_ready: bool, gap_ready: bool) -> None:
     st.markdown(
         f"""
         <section class="app-hero">
-            <p class="app-kicker">Machine-learning assisted structural design</p>
+            <p class="app-kicker">Structural Design Studio · UI 2.1 Color Edition</p>
             <h1 class="app-title">Equivalent Macro-model Predictor</h1>
             <p class="app-subtitle">
                 Configure geometry, materials, reinforcement and connections; inspect the generated
@@ -725,7 +728,7 @@ def render_parameter_controls() -> None:
         """
         <div class="sidebar-brand">
             <h2>Design inputs</h2>
-            <p>Adjust the project variables. Sliders and numeric fields remain synchronized.</p>
+            <p><strong>UI 2.1 COLOR EDITION</strong><br>Adjust the project variables. Sliders and numeric fields remain synchronized.</p>
         </div>
         """,
         unsafe_allow_html=True,
