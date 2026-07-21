@@ -66,36 +66,274 @@ except ModuleNotFoundError:
     )
 
 
-st.set_page_config(page_title="Equivalent Macro-model Predictor", layout="wide")
+st.set_page_config(
+    page_title="Equivalent Macro-model Predictor",
+    page_icon="🏗️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
 
 def inject_styles() -> None:
     st.markdown(
         """
         <style>
+        :root {
+            --navy: #102a43;
+            --blue: #176b87;
+            --cyan: #00a8a8;
+            --orange: #f59e0b;
+            --coral: #ef6c57;
+            --ink: #152532;
+            --muted: #667784;
+            --line: #d8e4eb;
+            --paper: #ffffff;
+            --canvas: #f3f7fa;
+            --soft-blue: #eaf5fa;
+            --soft-orange: #fff4df;
+            --success: #16876b;
+        }
+
+        .stApp {
+            background:
+                radial-gradient(circle at 92% 5%, rgba(0, 168, 168, 0.10), transparent 26rem),
+                radial-gradient(circle at 8% 92%, rgba(245, 158, 11, 0.09), transparent 28rem),
+                var(--canvas);
+        }
+
         .block-container {
-            padding-top: 1.4rem;
-            padding-bottom: 2rem;
+            max-width: 1540px;
+            padding-top: 1.2rem;
+            padding-bottom: 3rem;
+        }
+
+        [data-testid="stSidebar"] {
+            background: linear-gradient(180deg, #102a43 0%, #174f68 55%, #176b87 100%);
+            border-right: 0;
+        }
+
+        [data-testid="stSidebar"] * {
+            color: #f8fbfd;
+        }
+
+        [data-testid="stSidebar"] .stCaption,
+        [data-testid="stSidebar"] small {
+            color: #c7dce7 !important;
+        }
+
+        [data-testid="stSidebar"] details {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 12px;
+            margin-bottom: 0.65rem;
+            overflow: hidden;
+        }
+
+        [data-testid="stSidebar"] details[open] {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        [data-testid="stSidebar"] div[data-baseweb="slider"] > div > div {
+            background-color: rgba(255, 255, 255, 0.35);
+        }
+
+        [data-testid="stSidebar"] div[data-baseweb="slider"] div[role="slider"] {
+            background: var(--orange);
+            border-color: #ffffff;
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.24);
+        }
+
+        [data-testid="stSidebar"] input {
+            background: rgba(255, 255, 255, 0.96) !important;
+            color: var(--ink) !important;
+            border-radius: 8px !important;
+        }
+
+        .app-hero {
+            position: relative;
+            overflow: hidden;
+            padding: 1.45rem 1.65rem;
+            margin-bottom: 1.1rem;
+            border-radius: 18px;
+            background: linear-gradient(115deg, #102a43 0%, #176b87 63%, #00a8a8 100%);
+            box-shadow: 0 16px 40px rgba(16, 42, 67, 0.17);
+            color: #ffffff;
+        }
+
+        .app-hero::after {
+            content: "";
+            position: absolute;
+            width: 18rem;
+            height: 18rem;
+            right: -5rem;
+            top: -8rem;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.10);
+        }
+
+        .app-kicker {
+            margin: 0 0 0.4rem 0;
+            font-size: 0.76rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: #bcecf0;
+        }
+
+        .app-title {
+            margin: 0;
+            font-size: clamp(1.8rem, 3vw, 2.65rem);
+            line-height: 1.06;
+            letter-spacing: -0.035em;
+            color: #ffffff;
+        }
+
+        .app-subtitle {
+            max-width: 59rem;
+            margin: 0.7rem 0 0 0;
+            color: #dceef5;
+            font-size: 1rem;
+            line-height: 1.5;
+        }
+
+        .status-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.55rem;
+            margin-top: 1rem;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.42rem;
+            padding: 0.38rem 0.7rem;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.14);
+            border: 1px solid rgba(255,255,255,0.22);
+            color: #ffffff;
+            font-size: 0.82rem;
+            font-weight: 650;
+        }
+
+        .status-dot {
+            width: 0.52rem;
+            height: 0.52rem;
+            border-radius: 50%;
+            background: #61e7c8;
+            box-shadow: 0 0 0 3px rgba(97, 231, 200, 0.16);
+        }
+
+        .status-dot.warning {
+            background: #ffc857;
+            box-shadow: 0 0 0 3px rgba(255, 200, 87, 0.16);
+        }
+
+        h1, h2, h3 {
+            color: var(--ink);
+            letter-spacing: -0.025em;
+        }
+
+        h2 { margin-top: 0.35rem !important; }
+        h3 { margin-top: 0.3rem !important; }
+
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            background: rgba(255,255,255,0.94);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(26, 63, 86, 0.07);
+        }
+
+        div[data-testid="stMetric"] {
+            min-height: 118px;
+            padding: 1rem 1.1rem;
+            border-radius: 14px;
+            border: 1px solid var(--line);
+            background: linear-gradient(145deg, #ffffff, #f4fafc);
+            box-shadow: 0 7px 20px rgba(28, 74, 100, 0.07);
+        }
+
+        div[data-testid="stMetric"] label {
+            color: var(--muted) !important;
+            font-weight: 700 !important;
+        }
+
+        div[data-testid="stMetricValue"] {
+            color: var(--blue);
+            font-weight: 800;
+        }
+
+        .section-kicker {
+            margin-bottom: 0.18rem;
+            color: var(--cyan);
+            font-size: 0.76rem;
+            font-weight: 800;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+        }
+
+        .section-note {
+            color: var(--muted);
+            margin-top: -0.3rem;
+            margin-bottom: 0.75rem;
+        }
+
+        button[data-baseweb="tab"] {
+            min-height: 3.05rem;
+            padding-left: 1.15rem;
+            padding-right: 1.15rem;
+            font-weight: 750;
+            color: #536773;
+        }
+
+        button[data-baseweb="tab"][aria-selected="true"] {
+            color: var(--blue);
+        }
+
+        div[data-baseweb="tab-highlight"] {
+            background-color: var(--orange);
+        }
+
+        .stButton > button,
+        .stDownloadButton > button {
+            min-height: 2.8rem;
+            border-radius: 10px;
+            font-weight: 750;
+            border: 1px solid #cbdbe4;
+            box-shadow: none;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .stButton > button:hover,
+        .stDownloadButton > button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 7px 16px rgba(20, 70, 95, 0.12);
+            border-color: var(--cyan);
+            color: var(--blue);
+        }
+
+        .stButton > button[kind="primary"] {
+            color: #ffffff;
+            background: linear-gradient(100deg, var(--blue), var(--cyan));
+            border: 0;
         }
 
         .parameter-label {
-            font-size: 0.96rem;
-            font-weight: 600;
-            color: #1b1b1b;
-            margin: 0.45rem 0 0.15rem 0;
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin: 0.52rem 0 0.13rem 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 0.5rem;
         }
 
-        .parameter-label .label-text {
-            flex: 1;
-        }
+        .parameter-label .label-text { flex: 1; }
 
         .parameter-label .unit {
-            color: #5d6670;
-            font-weight: 500;
+            color: #cce3eb;
+            font-weight: 550;
             margin-left: 0.2rem;
         }
 
@@ -104,13 +342,13 @@ def inject_styles() -> None:
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 1.1rem;
-            height: 1.1rem;
+            width: 1.16rem;
+            height: 1.16rem;
             border-radius: 999px;
-            background: #dde7ef;
-            color: #415261;
-            font-size: 0.78rem;
-            font-weight: 700;
+            background: var(--orange);
+            color: #ffffff;
+            font-size: 0.76rem;
+            font-weight: 800;
             cursor: help;
             flex-shrink: 0;
         }
@@ -120,18 +358,18 @@ def inject_styles() -> None:
             opacity: 0;
             transition: opacity 0.15s ease;
             position: absolute;
-            right: 1.4rem;
+            right: 1.45rem;
             top: 50%;
             transform: translateY(-50%);
-            width: 14rem;
-            background: #22313f;
-            color: #ffffff;
-            padding: 0.55rem 0.65rem;
-            border-radius: 0.55rem;
+            width: 15rem;
+            background: #ffffff;
+            color: var(--ink);
+            padding: 0.65rem 0.72rem;
+            border-radius: 0.6rem;
             font-size: 0.78rem;
-            line-height: 1.35;
+            line-height: 1.4;
             z-index: 50;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
             text-align: left;
         }
 
@@ -142,32 +380,103 @@ def inject_styles() -> None:
 
         .macro-table {
             width: 100%;
-            border-collapse: collapse;
-            font-size: 0.95rem;
+            border-collapse: separate;
+            border-spacing: 0;
+            overflow: hidden;
+            font-size: 0.94rem;
             margin-top: 0.25rem;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: #ffffff;
         }
 
         .macro-table th {
             text-align: left;
-            padding: 0.6rem 0.8rem;
-            background: #eff3f6;
-            border-bottom: 1px solid #d7e0e7;
+            padding: 0.72rem 0.86rem;
+            color: var(--navy);
+            background: linear-gradient(90deg, var(--soft-blue), #f7fbfd);
+            border-bottom: 1px solid var(--line);
         }
 
         .macro-table td {
-            padding: 0.58rem 0.8rem;
-            border-bottom: 1px solid #ebf0f4;
+            padding: 0.68rem 0.86rem;
+            color: #314653;
+            border-bottom: 1px solid #eaf0f4;
         }
+
+        .macro-table tr:last-child td { border-bottom: none; }
+
+        .macro-table tr:hover td { background: #f7fbfd; }
 
         .macro-table td:last-child,
         .macro-table th:last-child {
             text-align: right;
             white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .sidebar-brand {
+            padding: 0.35rem 0 0.8rem 0;
+        }
+
+        .sidebar-brand h2 {
+            color: #ffffff !important;
+            margin: 0;
+            font-size: 1.25rem;
+        }
+
+        .sidebar-brand p {
+            margin: 0.35rem 0 0 0;
+            color: #c7dce7;
+            font-size: 0.84rem;
+            line-height: 1.4;
+        }
+
+        [data-testid="stAlert"] {
+            border-radius: 12px;
+        }
+
+        @media (max-width: 900px) {
+            .app-hero { padding: 1.15rem; }
+            .app-title { font-size: 1.8rem; }
+            .block-container { padding-left: 1rem; padding-right: 1rem; }
         }
         </style>
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_app_header(macro_ready: bool, gap_ready: bool) -> None:
+    macro_class = "" if macro_ready else " warning"
+    gap_class = "" if gap_ready else " warning"
+    macro_text = "Macro-model ready" if macro_ready else "Macro-model unavailable"
+    gap_text = "Gap model ready" if gap_ready else "Gap model unavailable"
+    st.markdown(
+        f"""
+        <section class="app-hero">
+            <p class="app-kicker">Machine-learning assisted structural design</p>
+            <h1 class="app-title">Equivalent Macro-model Predictor</h1>
+            <p class="app-subtitle">
+                Configure geometry, materials, reinforcement and connections; inspect the generated
+                structural model; and export prediction-ready engineering results.
+            </p>
+            <div class="status-row">
+                <span class="status-pill"><span class="status-dot{macro_class}"></span>{macro_text}</span>
+                <span class="status-pill"><span class="status-dot{gap_class}"></span>{gap_text}</span>
+                <span class="status-pill">Interactive design workspace</span>
+            </div>
+        </section>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_section_heading(kicker: str, title: str, note: str | None = None) -> None:
+    st.markdown(f"<div class='section-kicker'>{kicker}</div>", unsafe_allow_html=True)
+    st.subheader(title)
+    if note:
+        st.markdown(f"<div class='section-note'>{note}</div>", unsafe_allow_html=True)
 
 
 def widget_keys(name: str) -> tuple[str, str]:
@@ -412,7 +721,16 @@ def create_section_figure(values: dict[str, float], member: str):
 
 
 def render_parameter_controls() -> None:
-    if st.sidebar.button("Reset parameters", use_container_width=True):
+    st.sidebar.markdown(
+        """
+        <div class="sidebar-brand">
+            <h2>Design inputs</h2>
+            <p>Adjust the project variables. Sliders and numeric fields remain synchronized.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.sidebar.button("↺  Reset all parameters", use_container_width=True):
         reset_parameters()
 
     for section_name, parameter_names in PARAMETER_GROUPS.items():
@@ -502,22 +820,29 @@ def main() -> None:
     except Exception as exc:
         gap_load_error = str(exc)
 
-    st.title("Equivalent Macro-model Predictor")
+    render_app_header(prediction_result is not None, gap_prediction_result is not None)
+
+    if prediction_result is not None:
+        metric_row = st.columns(3)
+        prediction_row = prediction_result["prediction_row"]
+        metric_row[0].metric("α · hardening ratio", f"{float(prediction_row['alpha']):.4f}")
+        metric_row[1].metric("E₀ · initial stiffness", f"{float(prediction_row['E_0']):.4f}")
+        metric_row[2].metric("σₑₚₛ₀ · reference stress", f"{float(prediction_row['sigma_eps0']):.4f}")
 
     tab_macro_model, tab_gap_model, tab_single_model, tab_heatmaps = st.tabs(
-        ["Macro-model", "Gap model", "Single model", "Design heatmaps"]
+        ["🏗️  Macro-model", "↔️  Gap model", "▶️  Single model", "🌡️  Design heatmaps"]
     )
 
     with tab_macro_model:
         left_col, right_col = st.columns((1.08, 1.0), gap="large")
 
         with left_col:
-            st.subheader("Panel geometry")
+            render_section_heading("Geometry", "Panel geometry", "Live representation of the current structural configuration.")
             geometry_figure = create_geometry_figure(values)
             st.pyplot(geometry_figure, use_container_width=True)
             plt.close(geometry_figure)
 
-            st.subheader("Generated sections")
+            render_section_heading("Details", "Generated sections", "Equivalent beam and column cross-sections.")
             section_col_1, section_col_2 = st.columns(2)
             with section_col_1:
                 beam_section_figure = create_section_figure(values, "beam")
@@ -528,11 +853,11 @@ def main() -> None:
                 st.pyplot(column_section_figure, use_container_width=True)
                 plt.close(column_section_figure)
 
-            st.subheader("Input parameters")
+            render_section_heading("Case definition", "Input parameters", "Sanitized values used by the prediction pipeline.")
             render_html_table(build_input_table(values))
 
         with right_col:
-            st.subheader("Constitutive law")
+            render_section_heading("Prediction", "Constitutive law", "Predicted nonlinear response of the equivalent macro-model.")
             if prediction_result is None or constitutive_curve is None:
                 st.error(load_error or "The macro-model prediction is not available.")
             else:
@@ -540,7 +865,7 @@ def main() -> None:
                 st.pyplot(law_figure, use_container_width=True)
                 plt.close(law_figure)
 
-                st.subheader("Predicted macro-model parameters")
+                render_section_heading("Outputs", "Predicted macro-model parameters")
                 render_html_table(build_macro_model_table(prediction_result["prediction_row"]))
 
                 download_left, download_right = st.columns(2)
@@ -568,8 +893,7 @@ def main() -> None:
                 )
 
     with tab_gap_model:
-        st.subheader("Gap model")
-        st.caption("This section predicts the bilinear gap model for the beam and the column.")
+        render_section_heading("Connection response", "Gap model", "Predicted bilinear gap laws for the beam and column interfaces.")
 
         if gap_prediction_result is None:
             st.error(gap_load_error or "The gap-model prediction is not available.")
@@ -611,16 +935,16 @@ def main() -> None:
             )
 
     with tab_single_model:
-        st.subheader("Single model execution")
-        st.caption(
-            "This section assembles the equivalent macro-model, runs the OpenSees pushover analysis, "
-            "and returns the force-displacement response."
+        render_section_heading(
+            "OpenSees workflow",
+            "Single model execution",
+            "Assemble the equivalent model, run a pushover analysis and inspect the force-displacement response.",
         )
 
         if prediction_result is None:
             st.warning("A valid macro-model prediction is required before running the single model.")
         else:
-            if st.button("Run single model", use_container_width=True):
+            if st.button("Run OpenSees analysis", type="primary", use_container_width=True):
                 with st.spinner("Running OpenSees analysis..."):
                     try:
                         single_model_result = run_single_pushover(values, prediction_result["prediction_row"])
@@ -656,10 +980,10 @@ def main() -> None:
                         )
 
     with tab_heatmaps:
-        st.subheader("Design heatmaps")
-        st.caption(
-            "The grid keeps geometry, materials, and loads fixed and varies only the number of screws "
-            "in the beam and the column."
+        render_section_heading(
+            "Parametric design",
+            "Design heatmaps",
+            "Geometry, materials and loads stay fixed while beam and column screw layouts are varied.",
         )
 
         controls_left, controls_right = st.columns(2)
