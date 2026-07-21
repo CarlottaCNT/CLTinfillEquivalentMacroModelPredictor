@@ -1094,13 +1094,15 @@ def main() -> None:
                 "Generated sections",
                 "Equivalent reinforced-concrete beam and column cross-sections surrounding the timber panel.",
             )
-            section_col_1, section_col_2 = st.columns(2, gap="medium")
-            with section_col_1:
-                beam_section_figure = create_section_figure(values, "beam")
-                show_figure(beam_section_figure, figsize=(5.2, 5.2))
-            with section_col_2:
-                column_section_figure = create_section_figure(values, "column")
-                show_figure(column_section_figure, figsize=(5.2, 5.2))
+
+            # Stack the two section figures vertically so that each drawing has
+            # the full available column width and remains aligned with the
+            # adjacent case-definition panel.
+            beam_section_figure = create_section_figure(values, "beam")
+            show_figure(beam_section_figure, figsize=(6.4, 5.2))
+
+            column_section_figure = create_section_figure(values, "column")
+            show_figure(column_section_figure, figsize=(6.4, 5.2))
 
         with case_col:
             render_section_heading(
