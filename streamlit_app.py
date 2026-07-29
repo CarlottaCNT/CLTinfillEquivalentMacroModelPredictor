@@ -586,8 +586,8 @@ def render_app_header() -> None:
     st.markdown(
         """
         <section class="app-hero">
-            <p class="app-kicker">CLT / X-Lam infill panel · perimeter screw connection</p>
-            <h1 class="app-title">Perimeter-Screwed CLT Infill Panel Predictor</h1>
+            <p class="app-kicker">Equivalent macro-model and interface gap laws for perimeter-screwed CLT infill panels</p>
+            <h1 class="app-title">Perimeter-Screwed CLT Infill Panel ML Predictor</h1>
             <p class="app-subtitle">
                 Machine-learning design tool for a cross-laminated timber panel connected by screws
                 along its full perimeter to the surrounding reinforced-concrete frame. Predict the
