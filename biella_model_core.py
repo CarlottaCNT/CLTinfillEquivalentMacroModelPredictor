@@ -659,7 +659,7 @@ def build_constitutive_law_points(prediction_row: Mapping[str, Any]) -> pd.DataF
 
     uy = sigma_eps0 / stiffness
     umax = uy + ((-sigma_eps0) / (stiffness * alpha))
-    uu = umax * 10.0
+    uu = umax * 3.0
 
     return pd.DataFrame(
         {
