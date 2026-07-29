@@ -665,7 +665,7 @@ def build_constitutive_law_points(prediction_row: Mapping[str, Any]) -> pd.DataF
         {
             "Displacement": [0.0, uy, umax, uu],
             "Force": [0.0, sigma_eps0, 0.0, 0.0],
-            "Point": ["origin", "yield", "softening", "tail"],
+            "Point": ["origin", "peak", "softening", "tail"],
         }
     )
 
