@@ -1,0 +1,42 @@
+{
+  "title": "CLT infill equivalent macro-model predictor",
+  "upload_type": "software",
+  "license": "MIT",
+  "description": "Interactive tool (Streamlit) accompanying the paper 'A data-driven macromodel for the monotonic in-plane response of cross-laminated timber infills in reinforced concrete frames'. It predicts the equivalent-strut constitutive law (E0, sigma_eps0, alpha) and the interface gap demand with the required clearance for RC frames with perimeter-screwed CLT infill panels, and runs the macro-model pushover in OpenSeesPy.",
+  "creators": [
+    {
+      "name": "Contiguglia, Carlotta Pia",
+      "affiliation": "Roma Tre University"
+    },
+    {
+      "name": "Quaranta, Giuseppe",
+      "affiliation": "Sapienza University of Rome"
+    },
+    {
+      "name": "Tesfamariam, Solomon",
+      "affiliation": "University of Waterloo"
+    },
+    {
+      "name": "Málaga-Chuquitaype, Christian",
+      "affiliation": "Imperial College London"
+    },
+    {
+      "name": "Nuti, Camillo",
+      "affiliation": "Roma Tre University"
+    },
+    {
+      "name": "Demartino, Cristoforo",
+      "affiliation": "Roma Tre University"
+    }
+  ],
+  "keywords": [
+    "cross-laminated timber",
+    "infilled frames",
+    "equivalent strut",
+    "macromodel",
+    "machine learning",
+    "CatBoost",
+    "OpenSeesPy",
+    "Streamlit"
+  ]
+}

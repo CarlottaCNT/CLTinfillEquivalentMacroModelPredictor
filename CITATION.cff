@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "CLT infill equivalent macro-model predictor"
+type: software
+authors:
+  - family-names: Contiguglia
+    given-names: Carlotta Pia
+    affiliation: "Department of Architecture, Roma Tre University"
+  - family-names: Quaranta
+    given-names: Giuseppe
+    affiliation: "Department of Structural and Geotechnical Engineering, Sapienza University of Rome"
+  - family-names: Tesfamariam
+    given-names: Solomon
+    affiliation: "Department of Civil and Environmental Engineering, University of Waterloo"
+  - family-names: Málaga-Chuquitaype
+    given-names: Christian
+    affiliation: "Department of Civil and Environmental Engineering, Imperial College London"
+  - family-names: Nuti
+    given-names: Camillo
+    affiliation: "Department of Architecture, Roma Tre University"
+  - family-names: Demartino
+    given-names: Cristoforo
+    affiliation: "Department of Architecture, Roma Tre University"
+repository-code: "https://github.com/CarlottaCNT/CLTinfillEquivalentMacroModelPredictor"
+url: "https://cltinfillequivalentmacromodelpredictor-hazvalumvwyh8zvln4ryvu.streamlit.app/"
+version: "1.0.0"
+license: MIT

@@ -31,14 +31,9 @@ def _first_existing_path(*candidates: Path) -> Path:
 DEFAULT_MODEL_PATHS = {
     "alpha_cluster0": LOCAL_MODEL_ROOT / "CatBoost_alpha_0_model_bundle.pkl",
     "alpha_cluster1": LOCAL_MODEL_ROOT / "CatBoost_alpha_1_model_bundle.pkl",
-    "E_0": _first_existing_path(
-        LOCAL_MODEL_ROOT / "CatBoostRegressor_E0_norm_model_bundle.pkl",
-        GUI_ROOT / "E_0_CatBoostRegressor_tuned.pkl",
-    ),
-    "sigma_eps0": _first_existing_path(
-        LOCAL_MODEL_ROOT / "CatBoostRegressor_sigma_eps0_norm_model_bundle.pkl",
-        GUI_ROOT / "sigma_eps0_CatBoostRegressor_tuned.pkl",
-    ),
+    # E0 and sigma_eps0: CatBoost refitted without early stopping on the test set (same hyperparameters).
+    "E_0": LOCAL_MODEL_ROOT / "E0_norm_no_es_bundle.pkl",
+    "sigma_eps0": LOCAL_MODEL_ROOT / "sigma_eps0_norm_no_es_bundle.pkl",
 }
 
 FEATURE_COLUMNS = [
@@ -63,16 +58,16 @@ FEATURE_COLUMNS = [
 PARAMETER_SPECS: dict[str, dict[str, Any]] = {
     "L": {
         "label": "L",
-        "description": "Wall clear length [mm]",
+        "description": "Bay length between column axes [mm]",
         "min": 4000.0,
-        "max": 7000.0,
-        "default": 6000.0,
+        "max": 6000.0,
+        "default": 5000.0,
         "step": 50.0,
         "format": "%.0f",
     },
     "H": {
         "label": "H",
-        "description": "Wall clear height [mm]",
+        "description": "Storey height between beam axes [mm]",
         "min": 3000.0,
         "max": 4200.0,
         "default": 3600.0,
@@ -100,8 +95,8 @@ PARAMETER_SPECS: dict[str, dict[str, Any]] = {
     "Bb": {
         "label": "Bb",
         "description": "Beam width [mm]",
-        "min": 250.0,
-        "max": 1200.0,
+        "min": 150.0,
+        "max": 700.0,
         "default": 300.0,
         "step": 10.0,
         "format": "%.0f",
@@ -119,7 +114,7 @@ PARAMETER_SPECS: dict[str, dict[str, Any]] = {
         "label": "fc",
         "description": "Concrete compressive strength [MPa]",
         "min": 20.0,
-        "max": 50.0,
+        "max": 45.0,
         "default": 35.0,
         "step": 1.0,
         "format": "%.0f",
@@ -137,7 +132,7 @@ PARAMETER_SPECS: dict[str, dict[str, Any]] = {
         "label": "rho_c",
         "description": "Column reinforcement ratio [%]",
         "min": 0.5,
-        "max": 5.0,
+        "max": 4.0,
         "default": 2.5,
         "step": 0.1,
         "format": "%.1f",
@@ -145,18 +140,18 @@ PARAMETER_SPECS: dict[str, dict[str, Any]] = {
     "rho_t": {
         "label": "rho_t",
         "description": "Top beam reinforcement ratio [%]",
-        "min": 0.5,
-        "max": 5.0,
-        "default": 3.0,
+        "min": 1.0,
+        "max": 4.0,
+        "default": 2.0,
         "step": 0.1,
         "format": "%.1f",
     },
     "rho_b": {
         "label": "rho_b",
-        "description": "Bottom beam reinforcement ratio [%]",
-        "min": 0.5,
-        "max": 5.0,
-        "default": 2.0,
+        "description": "Bottom beam reinforcement ratio [%] (between rho_t/3 and rho_t)",
+        "min": 0.33,
+        "max": 4.0,
+        "default": 1.5,
         "step": 0.1,
         "format": "%.1f",
     },
@@ -172,7 +167,7 @@ PARAMETER_SPECS: dict[str, dict[str, Any]] = {
     "q": {
         "label": "q",
         "description": "Distributed load [kN/m]",
-        "min": 20.0,
+        "min": 25.0,
         "max": 50.0,
         "default": 40.0,
         "step": 1.0,
@@ -189,19 +184,19 @@ PARAMETER_SPECS: dict[str, dict[str, Any]] = {
     },
     "s_sb": {
         "label": "s_sb",
-        "description": "Beam screw spacing [mm]",
-        "min": 100.0,
-        "max": 300.0,
-        "default": 240.0,
+        "description": "Beam screw spacing L/n_sb [mm] (n_sb = 25-50)",
+        "min": 80.0,
+        "max": 240.0,
+        "default": 160.0,
         "step": 1.0,
         "format": "%.0f",
     },
     "s_sc": {
         "label": "s_sc",
-        "description": "Column screw spacing [mm]",
-        "min": 80.0,
-        "max": 220.0,
-        "default": 180.0,
+        "description": "Column screw spacing H/n_sc [mm] (n_sc = 20-50)",
+        "min": 60.0,
+        "max": 210.0,
+        "default": 120.0,
         "step": 1.0,
         "format": "%.0f",
     },
@@ -342,7 +337,8 @@ MODEL_FEATURE_COLUMNS = [
     "q_over_fcL",
 ]
 
-LDA_COEFFICIENTS = {
+# Full 16-variable discriminant (supplementary material). Used to route the gap regimes.
+LDA_FULL_COEFFICIENTS = {
     "L_over_L0": -1.455141,
     "L_over_H": -3.827134,
     "Hc_over_H": -59.155477,
@@ -361,7 +357,19 @@ LDA_COEFFICIENTS = {
     "q_over_fcL": 476.188648,
 }
 
-LDA_INTERCEPT = 11.972579
+LDA_FULL_INTERCEPT = 11.972579
+
+# Reduced 5-variable discriminant printed in the paper (Eq. LDA_law_top5_refit). Selects the alpha regime:
+# d > 0 -> alpha_1 (milder softening), d <= 0 -> alpha_0 (steeper softening).
+LDA_COEFFICIENTS = {
+    "rho_sb": 1480.961120,
+    "rho_sc": -1009.667436,
+    "Hc_over_H": -50.034537,
+    "L_over_H": -3.888483,
+    "L_over_L0": -1.461514,
+}
+
+LDA_INTERCEPT = 15.224554
 
 LABELS = DISPLAY_LABELS
 
@@ -450,7 +458,8 @@ def build_model_feature_frame(values: Mapping[str, Any] | pd.DataFrame) -> pd.Da
             raise ValueError("fc must be nonzero.")
 
         rho_t = float(case["rho_t"]) / 100.0
-        rho_b = float(case["rho_b"]) / 100.0
+        # Training feature "rho_b" = rho_beamtop / rho_beambotFactor = rho_t^2 / rho_b (physical ratios).
+        rho_b = (float(case["rho_t"]) / 100.0) ** 2 / (float(case["rho_b"]) / 100.0)
         rho_c = float(case["rho_c"]) / 100.0
         nu = float(case["eta"]) / 100.0
 
@@ -482,9 +491,50 @@ def build_model_feature_frame(values: Mapping[str, Any] | pd.DataFrame) -> pd.Da
     return features[MODEL_FEATURE_COLUMNS]
 
 
+# Range of the 16 dimensionless features in the training dataset (5,077 configurations).
+DATASET_FEATURE_RANGES = {
+    "L_over_L0": (4, 6),
+    "L_over_H": (0.9523809524, 2),
+    "Hc_over_H": (0.07142857143, 0.2333333333),
+    "Hb_over_L": (0.06666666667, 0.1),
+    "Bc_over_Hb": (0.5, 2.56097561),
+    "Bb_over_Bc": (0.5, 1),
+    "tCLT_over_Hc": (0.08571428571, 0.5),
+    "rho_sb": (0.004166666667, 0.0125),
+    "rho_sc": (0.004761904762, 0.01666666667),
+    "fc_over_fscrew_eq": (0.08489494907, 0.1909963922),
+    "fy_over_fc": (7.889234564, 27.00861481),
+    "rho_c": (0.00500175, 0.03999825),
+    "rho_t": (0.0100015, 0.0399985),
+    "rho_b": (0.01022766629, 0.1160295417),
+    "nu": (0.0500075, 0.1999925),
+    "q_over_fcL": (9.592937668e-05, 0.0005940414675),
+}
+
+
+def domain_warnings(values: Mapping[str, Any]) -> list[str]:
+    """Features outside the range of the training dataset (predictions there are extrapolations)."""
+    row = build_model_feature_frame(values).iloc[0]
+    out = []
+    for name, (lo, hi) in DATASET_FEATURE_RANGES.items():
+        v = float(row[name])
+        if v < lo * (1 - 1e-6) or v > hi * (1 + 1e-6):
+            out.append(f"{name} = {v:.4g} outside the dataset range [{lo:.4g}, {hi:.4g}]")
+    return out
+
+
 def compute_lda_score(row: Mapping[str, Any]) -> float:
+    """Reduced discriminant d_reduced (alpha regime)."""
     score = LDA_INTERCEPT
     for column, coefficient in LDA_COEFFICIENTS.items():
+        score += coefficient * float(row[column])
+    return float(score)
+
+
+def compute_full_lda_score(row: Mapping[str, Any]) -> float:
+    """Full discriminant d_full (gap regime routing)."""
+    score = LDA_FULL_INTERCEPT
+    for column, coefficient in LDA_FULL_COEFFICIENTS.items():
         score += coefficient * float(row[column])
     return float(score)
 

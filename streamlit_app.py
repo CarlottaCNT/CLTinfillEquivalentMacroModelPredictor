@@ -26,6 +26,7 @@ try:
         predict_biella_parameters,
         run_single_pushover,
         sanitize_case_inputs,
+        domain_warnings,
     )
     from gap_model_core import (
         build_gap_curve_export,
@@ -55,6 +56,7 @@ except ModuleNotFoundError:
         predict_biella_parameters,
         run_single_pushover,
         sanitize_case_inputs,
+        domain_warnings,
     )
     from GUI.gap_model_core import (
         build_gap_curve_export,
@@ -762,13 +764,16 @@ def render_macro_parameter_cards(prediction_row: dict[str, float]) -> None:
 
 
 def build_gap_parameter_table(prediction_row: dict[str, float]) -> pd.DataFrame:
-    reference_name = str(prediction_row["reference_length_name"])
+    contact = prediction_row["contact_drift_hf_gap"]
     return pd.DataFrame(
         [
-            {"Parameter": "knee [% drift]", "Value": f"{float(prediction_row['knee']):.4f}"},
-            {"Parameter": "m<sub>1</sub> [mm/%]", "Value": f"{float(prediction_row['m1_mm_per_percent']):.4f}"},
-            {"Parameter": "m<sub>2</sub> [mm/%]", "Value": f"{float(prediction_row['m2_mm_per_percent']):.4f}"},
-            {"Parameter": f"Reference length {reference_name} [mm]", "Value": f"{float(prediction_row['reference_length_mm']):.2f}"},
+            {"Parameter": "Regime", "Value": str(prediction_row["regime"])},
+            {"Parameter": get_gap_label_html("m1", include_unit=True) + " (CatBoost)", "Value": f"{float(prediction_row['m1']):.3e}"},
+            {"Parameter": get_gap_label_html("knee", include_unit=True), "Value": f"{float(prediction_row['knee']):.2f}"},
+            {"Parameter": get_gap_label_html("m2", include_unit=True), "Value": f"{float(prediction_row['m2']):.3e}"},
+            {"Parameter": f"Reference length {'L' if prediction_row['member'] == 'beam' else 'H'} [mm]", "Value": f"{float(prediction_row['span_mm']):.0f}"},
+            {"Parameter": "Required clearance G [mm]", "Value": f"{float(prediction_row['required_clearance_mm']):.1f}"},
+            {"Parameter": "Drift at which closure reaches 20 mm [%]", "Value": "not reached" if contact is None else f"{float(contact):.2f}"},
         ]
     )
 
@@ -1031,6 +1036,14 @@ def main() -> None:
 
     render_app_header()
 
+    try:
+        out_of_domain = domain_warnings(values)
+    except Exception:
+        out_of_domain = []
+    if out_of_domain:
+        st.warning("Input outside the parameter space of the dataset: the predictions are extrapolations.\n\n- "
+                   + "\n- ".join(out_of_domain))
+
     tab_macro_model, tab_gap_model, tab_single_model, tab_heatmaps = st.tabs(
         ["🏗️  Equivalent panel model", "↔️  Perimeter gap laws", "▶️  Pushover model", "🌡️  Screw-layout heatmaps"]
     )
@@ -1115,7 +1128,16 @@ def main() -> None:
             render_html_table(build_input_table(values))
 
     with tab_gap_model:
-        render_section_heading("Connection response", "Gap model", "Predicted bilinear slip/gap laws for screws along the beam and column edges of the panel.")
+        render_section_heading("Connection response", "Gap model", "Reduced gap model: closure of the beam and column interfaces and required clearance.")
+        gap_ctrl = st.columns(3)
+        target_drift = gap_ctrl[0].number_input("Target drift δt [%]", min_value=0.2, max_value=3.0, value=2.0, step=0.1)
+        margin_mm = gap_ctrl[1].number_input("Margin Δ [mm]", min_value=0.0, max_value=50.0, value=10.0, step=1.0)
+        all_closing = gap_ctrl[2].checkbox("Design rule: all beams in closure", value=False)
+        if gap_prediction_result is not None:
+            try:
+                gap_prediction_result = predict_gap_parameters(values, target_drift, margin_mm, all_closing)
+            except Exception as exc:
+                gap_prediction_result, gap_load_error = None, str(exc)
 
         if gap_prediction_result is None:
             st.error(gap_load_error or "The gap-model prediction is not available.")
@@ -1137,6 +1159,16 @@ def main() -> None:
                 )
                 show_figure(column_gap_figure)
                 render_html_table(build_gap_parameter_table(gap_prediction_result["column"]["prediction_row"]))
+
+            st.metric("Required clearance G = max(beams, columns)", f"{gap_prediction_result['required_clearance_mm']:.1f} mm")
+            st.caption(
+                "G = span · max over 0 ≤ δ ≤ δt of the predicted closure + Δ (span = L for beams, H for columns). "
+                "On the test set, with Δ = 10 mm at 3 % drift, the beam closure is covered in 99.9 % of cases with the regime "
+                "routing and in 100 % with the 'all beams in closure' rule; the column closure in about 91 %. "
+                "The closure is transferred through the screws: beyond about 11 mm the screw law is past its peak and beyond "
+                "36–40 mm it carries no normal force. The high-fidelity model used a 20 mm clearance without contact; with that "
+                "clearance contact would occur at about 1.3–1.7 % drift, beyond which the macro-model response is not valid for that gap."
+            )
 
             gap_download_left, gap_download_right = st.columns(2)
             gap_download_left.download_button(

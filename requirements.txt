@@ -1,11 +1,13 @@
+# Streamlit Community Cloud: deploy with Python 3.11 or 3.12.
+# The model files (.pkl) are pickled scikit-learn / CatBoost objects: keep these versions to load them reliably.
 streamlit==1.56.0
 pandas>=2.0
-matplotlib>=3.7
 numpy>=1.26
-joblib>=1.3
-scikit-learn>=1.4
+matplotlib>=3.7
+scikit-learn==1.8.0
 catboost==1.2.10
-pygad>=3.3
+# Only needed for the "Pushover model" tab (OpenSeesPy run of the macro-model)
 openseespy==3.4.0.5
-openseespylinux==3.4.0.5
+openseespylinux==3.4.0.5; sys_platform == "linux"
 opsvis>=1.1
+pygad>=3.3
