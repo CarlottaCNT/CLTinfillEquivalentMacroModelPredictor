@@ -744,7 +744,7 @@ def render_macro_parameter_cards(prediction_row: dict[str, float]) -> None:
         <div class="prediction-grid">
             <div class="prediction-card">
                 <div class="prediction-symbol">&alpha;</div>
-                <div class="prediction-name">Hardening ratio</div>
+                <div class="prediction-name">Softening slope</div>
                 <div class="prediction-value">{alpha:,.4f}</div>
             </div>
             <div class="prediction-card">
